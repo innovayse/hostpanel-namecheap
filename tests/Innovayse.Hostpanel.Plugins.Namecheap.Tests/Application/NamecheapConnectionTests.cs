@@ -7,7 +7,8 @@ using Innovayse.Hostpanel.Plugins.Namecheap.Tests.Fixtures;
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Application;
 
 /// <summary>
-/// How the plugin treats the account the host hands it: an account that cannot be used is refused before anything is sent,
+/// How the plugin treats the account the host hands it: an account that cannot be used is refused before anything is
+/// sent,
 /// test mode never reaches the live API, and the credentials travel in the body of the request, never in its address.
 /// </summary>
 public sealed class NamecheapConnectionTests
@@ -21,10 +22,19 @@ public sealed class NamecheapConnectionTests
         var connection = NamecheapSamples.Connection(null, null, false);
 
         var register = await harness.Plugin.RegisterAsync(
-            new RegistrarRegisterContext(connection, "fresh.com", 1, false, false, [], NamecheapSamples.Contact()), CancellationToken.None);
+            new RegistrarRegisterContext(
+                connection,
+                "fresh.com",
+                1,
+                false,
+                false,
+                [],
+                NamecheapSamples.Contact()), CancellationToken.None);
         var change = await harness.Plugin.SetRegistrarLockAsync(
             new RegistrarFlagContext(connection, NamecheapSamples.Domain(), true), CancellationToken.None);
-        var read = await harness.Plugin.GetContactAsync(new RegistrarDomainContext(connection, NamecheapSamples.Domain()), CancellationToken.None);
+        var read = await harness.Plugin.GetContactAsync(
+            new RegistrarDomainContext(connection, NamecheapSamples.Domain()),
+            CancellationToken.None);
         var availability = await harness.Plugin.CheckAvailabilityAsync(
             new RegistrarAvailabilityContext(connection, "fresh.com"), CancellationToken.None);
 
@@ -62,7 +72,9 @@ public sealed class NamecheapConnectionTests
         var harness = new NamecheapHarness();
 
         await harness.Plugin.CheckAvailabilityAsync(
-            new RegistrarAvailabilityContext(NamecheapSamples.Connection(NamecheapSamples.ApiKey, null, testMode), "fresh.com"), CancellationToken.None);
+            new RegistrarAvailabilityContext(
+                NamecheapSamples.Connection(NamecheapSamples.ApiKey, null, testMode),
+                "fresh.com"), CancellationToken.None);
 
         harness.Server.Requests.Single().Url.Should().StartWith(expectedAddress);
     }
@@ -75,7 +87,9 @@ public sealed class NamecheapConnectionTests
         var harness = new NamecheapHarness();
         var connection = NamecheapSamples.Connection(NamecheapSamples.ApiKey, NamecheapEndpoints.Live, true);
 
-        var result = await harness.Plugin.CheckAvailabilityAsync(new RegistrarAvailabilityContext(connection, "fresh.com"), CancellationToken.None);
+        var result = await harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(connection, "fresh.com"),
+            CancellationToken.None);
 
         result.Reason.Should().Be(RegistrarRefusalReason.AccessDenied);
         harness.Server.Requests.Should().BeEmpty();
@@ -94,7 +108,9 @@ public sealed class NamecheapConnectionTests
         var harness = new NamecheapHarness();
         var connection = NamecheapSamples.Connection(NamecheapSamples.ApiKey, address, false);
 
-        var result = await harness.Plugin.CheckAvailabilityAsync(new RegistrarAvailabilityContext(connection, "fresh.com"), CancellationToken.None);
+        var result = await harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(connection, "fresh.com"),
+            CancellationToken.None);
 
         result.Reason.Should().Be(RegistrarRefusalReason.AccessDenied);
         harness.Server.Requests.Should().BeEmpty();
@@ -106,14 +122,21 @@ public sealed class NamecheapConnectionTests
     public async Task SavedHttpsAddress_IsUsed()
     {
         var harness = new NamecheapHarness();
-        var connection = NamecheapSamples.Connection(NamecheapSamples.ApiKey, "https://api.sandbox.example.test/xml.response", false);
+        var connection = NamecheapSamples.Connection(
+            NamecheapSamples.ApiKey,
+            "https://api.sandbox.example.test/xml.response",
+            false);
 
-        await harness.Plugin.CheckAvailabilityAsync(new RegistrarAvailabilityContext(connection, "fresh.com"), CancellationToken.None);
+        await harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(connection, "fresh.com"),
+            CancellationToken.None);
 
         harness.Server.Requests.Single().Url.Should().StartWith("https://api.sandbox.example.test/xml.response");
     }
 
-    /// <summary>The key and the account name are in the body of the request, never in its address; only the command name is.</summary>
+    /// <summary>
+    /// The key and the account name are in the body of the request, never in its address; only the command name is.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task Credentials_TravelInTheBody_NeverInTheAddress()
@@ -124,7 +147,8 @@ public sealed class NamecheapConnectionTests
             new RegistrarAvailabilityContext(NamecheapSamples.Connection(), "fresh.com"), CancellationToken.None);
 
         var request = harness.Server.Requests.Single();
-        request.Url.Should().NotContain(NamecheapSamples.ApiKey).And.NotContain(NamecheapSamples.ApiUser).And.NotContain("ApiKey");
+        request.Url.Should().NotContain(
+            NamecheapSamples.ApiKey).And.NotContain(NamecheapSamples.ApiUser).And.NotContain("ApiKey");
         request.Form[NamecheapFields.ApiKey].Should().Be(NamecheapSamples.ApiKey);
         request.Form[NamecheapFields.ApiUser].Should().Be(NamecheapSamples.ApiUser);
         request.Form[NamecheapFields.UserName].Should().Be(NamecheapSamples.ApiUser);
@@ -140,7 +164,9 @@ public sealed class NamecheapConnectionTests
     {
         var harness = new NamecheapHarness();
 
-        var result = await harness.Plugin.SetRegistrarLockAsync(NamecheapSamples.Flag(true, "nodot"), CancellationToken.None);
+        var result = await harness.Plugin.SetRegistrarLockAsync(
+            NamecheapSamples.Flag(true, "nodot"),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
         harness.Server.Requests.Should().BeEmpty();

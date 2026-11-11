@@ -9,7 +9,8 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Application;
 
 /// <summary>
 /// The operations that change the settings of a domain the account holds: the registrar lock, the privacy subscription,
-/// the contact and the nameservers. Each one reads the current state first, so a repeat is answered as already applied and
+/// the contact and the nameservers. Each one reads the current state first, so a repeat is answered as already applied
+/// and
 /// a domain the account does not hold is answered as not found before anything is changed.
 /// </summary>
 internal sealed class NamecheapDomainSettingsOperations
@@ -28,19 +29,24 @@ internal sealed class NamecheapDomainSettingsOperations
     /// <param name="context">The account, the domain and the wanted state.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The outcome.</returns>
-    public Task<OperationResult<RegistrarRefusalReason>> SetRegistrarLockAsync(RegistrarFlagContext context, CancellationToken ct)
+    public Task<OperationResult<RegistrarRefusalReason>> SetRegistrarLockAsync(
+        RegistrarFlagContext context,
+        CancellationToken ct)
     {
         return SetLockAsync(context.Connection, context.Domain, context.Enabled, ct);
     }
 
     /// <summary>
-    /// Prepares an outgoing transfer. Namecheap's API can unlock the domain but cannot reveal the authorization code, so
+    /// Prepares an outgoing transfer. Namecheap's API can unlock the domain but cannot reveal the authorization code,
+    /// so
     /// the unlock is all that is done.
     /// </summary>
     /// <param name="context">The account and the domain.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The outcome of the unlock.</returns>
-    public Task<OperationResult<RegistrarRefusalReason>> InitiateOutgoingTransferAsync(RegistrarDomainContext context, CancellationToken ct)
+    public Task<OperationResult<RegistrarRefusalReason>> InitiateOutgoingTransferAsync(
+        RegistrarDomainContext context,
+        CancellationToken ct)
     {
         return SetLockAsync(context.Connection, context.Domain, false, ct);
     }
@@ -49,7 +55,9 @@ internal sealed class NamecheapDomainSettingsOperations
     /// <param name="context">The account, the domain and the wanted state.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The outcome.</returns>
-    public Task<OperationResult<RegistrarRefusalReason>> SetWhoisPrivacyAsync(RegistrarFlagContext context, CancellationToken ct)
+    public Task<OperationResult<RegistrarRefusalReason>> SetWhoisPrivacyAsync(
+        RegistrarFlagContext context,
+        CancellationToken ct)
     {
         return NamecheapTargets.ActionAsync(context.Connection, context.Domain.Name, async (connection, domain) =>
         {
@@ -80,7 +88,8 @@ internal sealed class NamecheapDomainSettingsOperations
                 return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.ContactInvalid);
             }
 
-            return NamecheapOutcomes.ActionResult(await _api.SetPrivacyAsync(connection, privacyId, context.Enabled, forwardTo, ct));
+            return NamecheapOutcomes.ActionResult(
+                await _api.SetPrivacyAsync(connection, privacyId, context.Enabled, forwardTo, ct));
         });
     }
 
@@ -88,27 +97,34 @@ internal sealed class NamecheapDomainSettingsOperations
     /// <param name="context">The account and the domain.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The contact, not found, or a refusal.</returns>
-    public Task<ValueResult<RegistrarContact, RegistrarRefusalReason>> GetContactAsync(RegistrarDomainContext context, CancellationToken ct)
+    public Task<ValueResult<RegistrarContact, RegistrarRefusalReason>> GetContactAsync(
+        RegistrarDomainContext context,
+        CancellationToken ct)
     {
-        return NamecheapTargets.ValueAsync<RegistrarContact>(context.Connection, context.Domain.Name, async (connection, domain) =>
-        {
-            var reply = await _api.GetContactAsync(connection, domain, ct);
-            if (reply.Failure is { } failure)
+        return NamecheapTargets.ValueAsync<RegistrarContact>(
+            context.Connection,
+            context.Domain.Name,
+            async (connection, domain) =>
             {
-                return NamecheapOutcomes.ValueFailure<RegistrarContact>(failure);
-            }
+                var reply = await _api.GetContactAsync(connection, domain, ct);
+                if (reply.Failure is { } failure)
+                {
+                    return NamecheapOutcomes.ValueFailure<RegistrarContact>(failure);
+                }
 
-            return reply.Value is { } contact
-                ? ValueResult<RegistrarContact, RegistrarRefusalReason>.Done(contact)
-                : ValueResult<RegistrarContact, RegistrarRefusalReason>.NotFound();
-        });
+                return reply.Value is { } contact
+                    ? ValueResult<RegistrarContact, RegistrarRefusalReason>.Done(contact)
+                    : ValueResult<RegistrarContact, RegistrarRefusalReason>.NotFound();
+            });
     }
 
     /// <summary>Replaces the contact of a domain unless it already is the one sent.</summary>
     /// <param name="context">The account, the domain and the contact.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The outcome.</returns>
-    public Task<OperationResult<RegistrarRefusalReason>> SetContactAsync(RegistrarContactContext context, CancellationToken ct)
+    public Task<OperationResult<RegistrarRefusalReason>> SetContactAsync(
+        RegistrarContactContext context,
+        CancellationToken ct)
     {
         return NamecheapTargets.ActionAsync(context.Connection, context.Domain.Name, async (connection, domain) =>
         {
@@ -117,7 +133,8 @@ internal sealed class NamecheapDomainSettingsOperations
                 return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.ContactInvalid);
             }
 
-            // A change of registrant can start a transfer lock at the registry, so an unchanged contact is not sent again.
+            // A change of registrant can start a transfer lock at the registry, so an unchanged contact is not sent
+            // again.
             var current = await _api.GetContactAsync(connection, domain, ct);
             if (current.Failure is { } failure)
             {
@@ -137,7 +154,9 @@ internal sealed class NamecheapDomainSettingsOperations
     /// <param name="context">The account, the domain and the complete list.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The outcome.</returns>
-    public Task<OperationResult<RegistrarRefusalReason>> SetNameserversAsync(RegistrarNameserversContext context, CancellationToken ct)
+    public Task<OperationResult<RegistrarRefusalReason>> SetNameserversAsync(
+        RegistrarNameserversContext context,
+        CancellationToken ct)
     {
         return NamecheapTargets.ActionAsync(context.Connection, context.Domain.Name, async (connection, domain) =>
         {
@@ -198,7 +217,10 @@ internal sealed class NamecheapDomainSettingsOperations
     /// <param name="domain">The name.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The address, or <see langword="null"/> when Namecheap gives no registrant.</returns>
-    private async Task<string?> ReadRegistrantEmailAsync(NamecheapConnection connection, NamecheapDomainName domain, CancellationToken ct)
+    private async Task<string?> ReadRegistrantEmailAsync(
+        NamecheapConnection connection,
+        NamecheapDomainName domain,
+        CancellationToken ct)
     {
         var reply = await _api.GetContactAsync(connection, domain, ct);
         return reply.Value?.Email;

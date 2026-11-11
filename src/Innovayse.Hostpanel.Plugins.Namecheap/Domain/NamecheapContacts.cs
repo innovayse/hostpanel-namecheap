@@ -26,7 +26,10 @@ public static class NamecheapContacts
     /// <summary>Tells whether two contacts hold the same details, ignoring case and surrounding white space.</summary>
     /// <param name="left">The first contact.</param>
     /// <param name="right">The second contact.</param>
-    /// <returns><see langword="true"/> when every member is the same; an absent organization or address line equals an empty one.</returns>
+    /// <returns>
+    /// <see langword="true"/> when every member is the same; an absent organization or address line equals an empty
+    /// one.
+    /// </returns>
     public static bool AreSame(RegistrarContact left, RegistrarContact right)
     {
         return Same(left.FirstName, right.FirstName)
@@ -48,6 +51,9 @@ public static class NamecheapContacts
     /// <returns><see langword="true"/> when they are equal after trimming, ignoring case.</returns>
     private static bool Same(string? left, string? right)
     {
-        return string.Equals((left ?? string.Empty).Trim(), (right ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase);
+        return string.Equals(
+            (left ?? string.Empty).Trim(),
+            (right ?? string.Empty).Trim(),
+            StringComparison.OrdinalIgnoreCase);
     }
 }

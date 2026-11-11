@@ -4,16 +4,21 @@ using Hostpanel.Sdk.Plugins.Registrar;
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 
 /// <summary>
-/// One host record of a Namecheap zone. Namecheap replaces the whole zone on every write, so the plugin keeps the record
+/// One host record of a Namecheap zone. Namecheap replaces the whole zone on every write, so the plugin keeps the
+/// record
 /// type as the text Namecheap sent: a record of a type the SDK has no value for (CAA, URL redirects) is written back
 /// unchanged instead of being dropped.
 /// </summary>
-/// <param name="Id">The id Namecheap gave the record, or <see langword="null"/> for a record that is not written yet.</param>
+/// <param name="Id">
+/// The id Namecheap gave the record, or <see langword="null"/> for a record that is not written yet.
+/// </param>
 /// <param name="Name">The host name relative to the zone, <c>@</c> for the zone itself.</param>
 /// <param name="Type">The record type as Namecheap spells it.</param>
 /// <param name="Address">The value of the record.</param>
 /// <param name="Ttl">The time to live in seconds.</param>
-/// <param name="MxPref">The priority, or <see langword="null"/>. Namecheap sends one for every record; it counts for MX only.</param>
+/// <param name="MxPref">
+/// The priority, or <see langword="null"/>. Namecheap sends one for every record; it counts for MX only.
+/// </param>
 public sealed record NamecheapDnsHost(string? Id, string Name, string Type, string Address, int Ttl, int? MxPref)
 {
     /// <summary>The fewest seconds Namecheap accepts as a time to live.</summary>
@@ -43,14 +48,19 @@ public sealed record NamecheapDnsHost(string? Id, string Name, string Type, stri
     /// <summary>The character that ends a fully qualified host name.</summary>
     private const char RootDot = '.';
 
-    /// <summary>Gets a value indicating whether this is a mail exchanger record, the only type whose priority counts.</summary>
+    /// <summary>
+    /// Gets a value indicating whether this is a mail exchanger record, the only type whose priority counts.
+    /// </summary>
     public bool IsMx => string.Equals(Type, TypeMx, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Builds a host record from an SDK record.
     /// </summary>
     /// <param name="record">The record to write.</param>
-    /// <returns>The host record, or <see langword="null"/> when Namecheap cannot hold it: a type it has no record for, an empty host or value, a time to live outside its range, or an MX record without a priority.</returns>
+    /// <returns>
+    /// The host record, or <see langword="null"/> when Namecheap cannot hold it: a type it has no record for, an empty
+    /// host or value, a time to live outside its range, or an MX record without a priority.
+    /// </returns>
     public static NamecheapDnsHost? TryFrom(RegistrarDnsRecord record)
     {
         var type = TypeText(record.Type);
@@ -84,7 +94,10 @@ public sealed record NamecheapDnsHost(string? Id, string Name, string Type, stri
         return new RegistrarDnsRecord(Id, type.Value, Name, Address, Ttl, priority);
     }
 
-    /// <summary>Tells whether this record is the one an SDK record names: by its id when it has one, otherwise by type, host and value.</summary>
+    /// <summary>
+    /// Tells whether this record is the one an SDK record names: by its id when it has one, otherwise by type, host and
+    /// value.
+    /// </summary>
     /// <param name="record">The record the host means.</param>
     /// <returns><see langword="true"/> when it is the same record.</returns>
     public bool Matches(RegistrarDnsRecord record)
@@ -103,7 +116,9 @@ public sealed record NamecheapDnsHost(string? Id, string Name, string Type, stri
 
     /// <summary>Tells whether this record already has the whole content of an SDK record.</summary>
     /// <param name="record">The content wanted.</param>
-    /// <returns><see langword="true"/> when type, host, value, time to live and, for MX, priority are the same.</returns>
+    /// <returns>
+    /// <see langword="true"/> when type, host, value, time to live and, for MX, priority are the same.
+    /// </returns>
     public bool HasContentOf(RegistrarDnsRecord record)
     {
         var type = TypeText(record.Type);
@@ -149,7 +164,10 @@ public sealed record NamecheapDnsHost(string? Id, string Name, string Type, stri
         };
     }
 
-    /// <summary>Compares the value of this record with another: a text record exactly, the others ignoring case and a trailing dot.</summary>
+    /// <summary>
+    /// Compares the value of this record with another: a text record exactly, the others ignoring case and a trailing
+    /// dot.
+    /// </summary>
     /// <param name="other">The value to compare with.</param>
     /// <returns><see langword="true"/> when the values are the same.</returns>
     private bool SameAddress(string other)

@@ -3,10 +3,15 @@ using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Wire;
 
-/// <summary>Writes a contact into the parameters of a command, once for each of the four roles Namecheap takes.</summary>
+/// <summary>
+/// Writes a contact into the parameters of a command, once for each of the four roles Namecheap takes.
+/// </summary>
 internal static class NamecheapContactForm
 {
-    /// <summary>Adds the contact. Namecheap's commands take a contact per role, and the host holds one contact, so every role gets it.</summary>
+    /// <summary>
+    /// Adds the contact. Namecheap's commands take a contact per role, and the host holds one contact, so every role
+    /// gets it.
+    /// </summary>
     /// <param name="form">The parameters of the command; written to.</param>
     /// <param name="contact">The contact. Personal data: it goes into the request body and nowhere else.</param>
     public static void Add(IDictionary<string, string> form, RegistrarContact contact)

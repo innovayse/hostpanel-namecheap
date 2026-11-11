@@ -63,19 +63,26 @@ internal static class NamecheapDomainReader
     /// <param name="response">The <c>CommandResponse</c> element.</param>
     /// <param name="domainName">The name that was asked about.</param>
     /// <param name="command">The command, for the exception.</param>
-    /// <returns>Available only when Namecheap says so, the name is not premium (a premium name needs its price in the order) and the check reported no error.</returns>
-    /// <exception cref="NamecheapUnexpectedReplyException">The answer holds no result for the name, or the result does not say whether it is available.</exception>
+    /// <returns>
+    /// Available only when Namecheap says so, the name is not premium (a premium name needs its price in the order) and
+    /// the check reported no error.
+    /// </returns>
+    /// <exception cref="NamecheapUnexpectedReplyException">
+    /// The answer holds no result for the name, or the result does not say whether it is available.
+    /// </exception>
     public static RegistrarAvailability ReadAvailability(XElement? response, string domainName, string command)
     {
         var result = response.Children(CheckResult)
-            .FirstOrDefault(entry => string.Equals(entry.Attr("Domain"), domainName, StringComparison.OrdinalIgnoreCase))
+            .FirstOrDefault(
+                entry => string.Equals(entry.Attr("Domain"), domainName, StringComparison.OrdinalIgnoreCase))
             ?? throw new NamecheapUnexpectedReplyException(command);
 
         var available = result.Attr("Available") ?? throw new NamecheapUnexpectedReplyException(command);
         var errorNumber = result.Attr("ErrorNo");
         var failed = !string.IsNullOrEmpty(errorNumber) && NamecheapXml.ToInt(errorNumber) != 0;
 
-        return new RegistrarAvailability(NamecheapXml.IsTrue(available) && !NamecheapXml.IsTrue(result.Attr("IsPremiumName")) && !failed);
+        return new RegistrarAvailability(
+            NamecheapXml.IsTrue(available) && !NamecheapXml.IsTrue(result.Attr("IsPremiumName")) && !failed);
     }
 
     /// <summary>Reads a page of the domain list.</summary>
@@ -95,7 +102,9 @@ internal static class NamecheapDomainReader
             .Where(summary => summary.Name.Length > 0)
             .ToList();
 
-        return new NamecheapPage<NamecheapDomainSummary>(domains, NamecheapXml.ToInt(response.Child(Paging).Child(TotalItems).Text()));
+        return new NamecheapPage<NamecheapDomainSummary>(
+            domains,
+            NamecheapXml.ToInt(response.Child(Paging).Child(TotalItems).Text()));
     }
 
     /// <summary>Reads the information about one domain.</summary>
@@ -140,11 +149,16 @@ internal static class NamecheapDomainReader
     {
         var list = response.Child(TransferListResult) ?? throw new NamecheapUnexpectedReplyException(command);
         var entries = list.Children(TransferEntry)
-            .Select(entry => new NamecheapTransferEntry(entry.Attr("DomainName") ?? string.Empty, ReadStatus(entry.Attr("Status"))))
+            .Select(
+                entry => new NamecheapTransferEntry(
+                    entry.Attr("DomainName") ?? string.Empty,
+                    ReadStatus(entry.Attr("Status"))))
             .Where(entry => entry.DomainName.Length > 0)
             .ToList();
 
-        return new NamecheapPage<NamecheapTransferEntry>(entries, NamecheapXml.ToInt(response.Child(Paging).Child(TotalItems).Text()));
+        return new NamecheapPage<NamecheapTransferEntry>(
+            entries,
+            NamecheapXml.ToInt(response.Child(Paging).Child(TotalItems).Text()));
     }
 
     /// <summary>Reads the status of a transfer.</summary>

@@ -13,7 +13,9 @@ internal static class NamecheapContactReader
     /// <summary>The element of the registrant.</summary>
     private const string Registrant = "Registrant";
 
-    /// <summary>Reads the registrant contact. Personal data: it is returned to the caller and never logged here.</summary>
+    /// <summary>
+    /// Reads the registrant contact. Personal data: it is returned to the caller and never logged here.
+    /// </summary>
     /// <param name="response">The <c>CommandResponse</c> element.</param>
     /// <param name="command">The command, for the exception.</param>
     /// <returns>The contact, or <see langword="null"/> when the answer holds no registrant.</returns>

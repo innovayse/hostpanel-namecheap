@@ -17,12 +17,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The manifest lives at the repository root; it is copied beside the assembly so the tests read the file that ships. -->
-    <None Include="..\..\plugin.json" Link="plugin.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../assets/icon.svg" Link="assets/icon.svg" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
       <_Parameter1>Innovayse.Hostpanel.Plugins.Namecheap.Tests</_Parameter1>
     </AssemblyAttribute>

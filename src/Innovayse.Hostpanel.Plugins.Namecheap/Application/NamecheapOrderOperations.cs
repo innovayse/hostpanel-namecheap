@@ -96,7 +96,8 @@ internal sealed class NamecheapOrderOperations
 
         if (held.Value is { } existing)
         {
-            return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(new RegistrarOrder(domain.Full, existing.ExpiresAt, false));
+            return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(
+                new RegistrarOrder(domain.Full, existing.ExpiresAt, false));
         }
 
         var created = await _api.RegisterDomainAsync(
@@ -107,7 +108,8 @@ internal sealed class NamecheapOrderOperations
         }
 
         var expiresAt = created.Require().ExpiresAt ?? await ReadExpiryAsync(connection, domain, ct);
-        return ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(new RegistrarOrder(domain.Full, expiresAt, false));
+        return ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(
+            new RegistrarOrder(domain.Full, expiresAt, false));
     }
 
     /// <summary>Starts an incoming transfer, or finds the one an earlier attempt started.</summary>
@@ -135,7 +137,8 @@ internal sealed class NamecheapOrderOperations
             return NamecheapOutcomes.ValueRefused<RegistrarOrder>(RegistrarRefusalReason.EppCodeInvalid);
         }
 
-        // Namecheap is not known to refuse a second order for a name already in transfer, so the account is asked first.
+        // Namecheap is not known to refuse a second order for a name already in transfer, so the account is asked
+        // first.
         var held = await _api.FindDomainAsync(connection, domain, ct);
         if (held.Failure is { } heldFailure)
         {
@@ -144,7 +147,8 @@ internal sealed class NamecheapOrderOperations
 
         if (held.Value is { } existing)
         {
-            return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(new RegistrarOrder(domain.Full, existing.ExpiresAt, false));
+            return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(
+                new RegistrarOrder(domain.Full, existing.ExpiresAt, false));
         }
 
         var transfers = await _api.ListTransfersAsync(connection, domain, ct);
@@ -155,7 +159,8 @@ internal sealed class NamecheapOrderOperations
 
         if (transfers.Require().Any(entry => entry.Status == NamecheapTransferStatus.InProgress))
         {
-            return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(new RegistrarOrder(domain.Full, null, true));
+            return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(
+                new RegistrarOrder(domain.Full, null, true));
         }
 
         var created = await _api.TransferDomainAsync(connection, domain, context.EppCode, context.WhoisPrivacy, ct);
@@ -171,95 +176,114 @@ internal sealed class NamecheapOrderOperations
     /// <param name="context">The account, the domain, the years and the expiry the host holds.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The order, or a refusal.</returns>
-    /// <exception cref="InvalidOperationException">The host holds an expiry but Namecheap reports none, so a repeat cannot be told from a first call.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The host holds an expiry but Namecheap reports none, so a repeat cannot be told from a first call.
+    /// </exception>
     public async Task<ValueResult<RegistrarOrder, RegistrarRefusalReason>> RenewAsync(
         RegistrarRenewContext context,
         CancellationToken ct)
     {
-        return await NamecheapTargets.ValueAsync<RegistrarOrder>(context.Connection, context.Domain.Name, async (connection, domain) =>
-        {
-            if (!NamecheapLimits.IsValidYears(context.Years))
+        return await NamecheapTargets.ValueAsync<RegistrarOrder>(
+            context.Connection,
+            context.Domain.Name,
+            async (connection, domain) =>
             {
-                return NamecheapOutcomes.ValueRefused<RegistrarOrder>(RegistrarRefusalReason.Other);
-            }
-
-            var reference = NamecheapTargets.ReferenceOf(context.Domain, domain);
-            var held = await _api.FindDomainAsync(connection, domain, ct);
-            if (held.Failure is { } lookupFailure)
-            {
-                return NamecheapOutcomes.ValueFailure<RegistrarOrder>(lookupFailure);
-            }
-
-            if (held.Value is not { } current)
-            {
-                return ValueResult<RegistrarOrder, RegistrarRefusalReason>.NotFound();
-            }
-
-            if (context.CurrentExpiresAt is { } before)
-            {
-                if (current.ExpiresAt is not { } actual)
+                if (!NamecheapLimits.IsValidYears(context.Years))
                 {
-                    // Renewing blind could charge twice, and refusing would hide a renewal that happened: the host retries.
-                    throw new InvalidOperationException("Namecheap reports no expiry, so a repeated renewal cannot be recognised.");
+                    return NamecheapOutcomes.ValueRefused<RegistrarOrder>(RegistrarRefusalReason.Other);
                 }
 
-                if (actual.UtcDateTime.Date >= before.UtcDateTime.AddYears(context.Years).Date)
+                var reference = NamecheapTargets.ReferenceOf(context.Domain, domain);
+                var held = await _api.FindDomainAsync(connection, domain, ct);
+                if (held.Failure is { } lookupFailure)
                 {
-                    return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(new RegistrarOrder(reference, actual, false));
+                    return NamecheapOutcomes.ValueFailure<RegistrarOrder>(lookupFailure);
                 }
-            }
 
-            var renewed = await _api.RenewDomainAsync(connection, domain, context.Years, ct);
-            return renewed.Failure is { } failure
-                ? NamecheapOutcomes.ValueFailure<RegistrarOrder>(failure)
-                : ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(new RegistrarOrder(reference, renewed.Require().ExpiresAt, false));
-        });
+                if (held.Value is not { } current)
+                {
+                    return ValueResult<RegistrarOrder, RegistrarRefusalReason>.NotFound();
+                }
+
+                if (context.CurrentExpiresAt is { } before)
+                {
+                    if (current.ExpiresAt is not { } actual)
+                    {
+                        // Renewing blind could charge twice, and refusing would hide a renewal that happened: the host
+                        // retries.
+                        throw new InvalidOperationException(
+                            "Namecheap reports no expiry, so a repeated renewal cannot be recognised.");
+                    }
+
+                    if (actual.UtcDateTime.Date >= before.UtcDateTime.AddYears(context.Years).Date)
+                    {
+                        return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(
+                            new RegistrarOrder(reference, actual, false));
+                    }
+                }
+
+                var renewed = await _api.RenewDomainAsync(connection, domain, context.Years, ct);
+                return renewed.Failure is { } failure
+                    ? NamecheapOutcomes.ValueFailure<RegistrarOrder>(failure)
+                    : ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(
+                        new RegistrarOrder(reference, renewed.Require().ExpiresAt, false));
+            });
     }
 
     /// <summary>Asks whether a registration or a transfer that was not finished is now active.</summary>
     /// <param name="context">The account and the domain.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The order: still polling while a transfer is in progress, otherwise with the expiry; not found, or a refusal for a cancelled transfer.</returns>
+    /// <returns>
+    /// The order: still polling while a transfer is in progress, otherwise with the expiry; not found, or a refusal for
+    /// a cancelled transfer.
+    /// </returns>
     public async Task<ValueResult<RegistrarOrder, RegistrarRefusalReason>> CheckDomainActiveAsync(
         RegistrarDomainContext context,
         CancellationToken ct)
     {
-        return await NamecheapTargets.ValueAsync<RegistrarOrder>(context.Connection, context.Domain.Name, async (connection, domain) =>
-        {
-            var reference = NamecheapTargets.ReferenceOf(context.Domain, domain);
-            var info = await _api.GetDomainInfoAsync(connection, domain, ct);
-            if (info.Failure is not { } infoFailure)
+        return await NamecheapTargets.ValueAsync<RegistrarOrder>(
+            context.Connection,
+            context.Domain.Name,
+            async (connection, domain) =>
             {
-                return ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(new RegistrarOrder(reference, info.Require().ExpiresAt, false));
-            }
+                var reference = NamecheapTargets.ReferenceOf(context.Domain, domain);
+                var info = await _api.GetDomainInfoAsync(connection, domain, ct);
+                if (info.Failure is not { } infoFailure)
+                {
+                    return ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(
+                        new RegistrarOrder(reference, info.Require().ExpiresAt, false));
+                }
 
-            if (infoFailure != NamecheapFailure.NotFound)
-            {
-                return NamecheapOutcomes.ValueFailure<RegistrarOrder>(infoFailure);
-            }
+                if (infoFailure != NamecheapFailure.NotFound)
+                {
+                    return NamecheapOutcomes.ValueFailure<RegistrarOrder>(infoFailure);
+                }
 
-            // The account does not hold the name: it may still be on its way in.
-            var transfers = await _api.ListTransfersAsync(connection, domain, ct);
-            if (transfers.Failure is { } listFailure)
-            {
-                return NamecheapOutcomes.ValueFailure<RegistrarOrder>(listFailure);
-            }
+                // The account does not hold the name: it may still be on its way in.
+                var transfers = await _api.ListTransfersAsync(connection, domain, ct);
+                if (transfers.Failure is { } listFailure)
+                {
+                    return NamecheapOutcomes.ValueFailure<RegistrarOrder>(listFailure);
+                }
 
-            var entries = transfers.Require();
-            if (entries.Any(entry => entry.Status == NamecheapTransferStatus.InProgress))
-            {
-                return ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(new RegistrarOrder(reference, null, true));
-            }
+                var entries = transfers.Require();
+                if (entries.Any(entry => entry.Status == NamecheapTransferStatus.InProgress))
+                {
+                    return ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(
+                        new RegistrarOrder(reference, null, true));
+                }
 
-            return entries.Any(entry => entry.Status == NamecheapTransferStatus.Cancelled)
-                ? NamecheapOutcomes.ValueRefused<RegistrarOrder>(RegistrarRefusalReason.TransferNotAllowed)
-                : ValueResult<RegistrarOrder, RegistrarRefusalReason>.NotFound();
-        });
+                return entries.Any(entry => entry.Status == NamecheapTransferStatus.Cancelled)
+                    ? NamecheapOutcomes.ValueRefused<RegistrarOrder>(RegistrarRefusalReason.TransferNotAllowed)
+                    : ValueResult<RegistrarOrder, RegistrarRefusalReason>.NotFound();
+            });
     }
 
     /// <summary>
-    /// Settles a registration Namecheap refused. A purchase whose answer was lost may have gone through, and its retry is
-    /// then refused as unavailable because the account holds the name; refusing that would refund a domain we own. So that
+    /// Settles a registration Namecheap refused. A purchase whose answer was lost may have gone through, and its retry
+    /// is
+    /// then refused as unavailable because the account holds the name; refusing that would refund a domain we own. So
+    /// that
     /// one refusal is checked against the account first.
     /// </summary>
     /// <param name="connection">The account.</param>
@@ -278,8 +302,10 @@ internal sealed class NamecheapOrderOperations
             var held = await _api.FindDomainAsync(connection, domain, ct);
             if (held.Value is { } existing)
             {
-                _logger.LogWarning("Namecheap refused an order but the account already holds the name; counting it as placed.");
-                return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(new RegistrarOrder(domain.Full, existing.ExpiresAt, false));
+                _logger.LogWarning(
+                    "Namecheap refused an order but the account already holds the name; counting it as placed.");
+                return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(
+                    new RegistrarOrder(domain.Full, existing.ExpiresAt, false));
             }
         }
 
@@ -291,7 +317,10 @@ internal sealed class NamecheapOrderOperations
     /// <param name="domain">The name.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The expiry, or <see langword="null"/> when the list does not give one.</returns>
-    private async Task<DateTimeOffset?> ReadExpiryAsync(NamecheapConnection connection, NamecheapDomainName domain, CancellationToken ct)
+    private async Task<DateTimeOffset?> ReadExpiryAsync(
+        NamecheapConnection connection,
+        NamecheapDomainName domain,
+        CancellationToken ct)
     {
         var listed = await _api.FindDomainAsync(connection, domain, ct);
         return listed.Value?.ExpiresAt;

@@ -5,7 +5,8 @@ using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Xml;
 
 /// <summary>
-/// The one place the body of a Namecheap answer is parsed. A DTD is prohibited and no resolver is set, so an answer cannot
+/// The one place the body of a Namecheap answer is parsed. A DTD is prohibited and no resolver is set, so an answer
+/// cannot
 /// pull in an entity or a file. A body that is not Namecheap's envelope says nothing about the command, so reading it
 /// raises an exception instead of a verdict.
 /// </summary>
@@ -56,7 +57,9 @@ internal static class NamecheapResponseReader
     /// <param name="body">The response body.</param>
     /// <param name="command">The command that was sent, for the exception.</param>
     /// <returns>The error number or the result element.</returns>
-    /// <exception cref="NamecheapUnexpectedReplyException">The body is not XML, is not Namecheap's envelope, or carries no known status.</exception>
+    /// <exception cref="NamecheapUnexpectedReplyException">
+    /// The body is not XML, is not Namecheap's envelope, or carries no known status.
+    /// </exception>
     public static NamecheapResponse Read(string body, string command)
     {
         XElement root;
@@ -68,7 +71,8 @@ internal static class NamecheapResponseReader
         }
         catch (XmlException)
         {
-            // A gateway error page, say: what the command did is unknown, which is what a failed request means to a caller.
+            // A gateway error page, say: what the command did is unknown, which is what a failed request means to a
+            // caller.
             throw new NamecheapUnexpectedReplyException(command);
         }
 
@@ -93,7 +97,9 @@ internal static class NamecheapResponseReader
 
     /// <summary>Reads the number of the first error.</summary>
     /// <param name="root">The envelope.</param>
-    /// <returns>The number when it is made of digits, otherwise a number no list knows. Namecheap's own sentence is not read.</returns>
+    /// <returns>
+    /// The number when it is made of digits, otherwise a number no list knows. Namecheap's own sentence is not read.
+    /// </returns>
     private static string ReadErrorNumber(XElement root)
     {
         var number = root.Child(ErrorsName).Child(ErrorName).Attr(ErrorNumberAttribute)?.Trim();

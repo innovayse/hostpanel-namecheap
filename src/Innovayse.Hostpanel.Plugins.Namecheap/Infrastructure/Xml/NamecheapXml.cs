@@ -4,8 +4,10 @@ using System.Xml.Linq;
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Xml;
 
 /// <summary>
-/// Small readers for Namecheap's XML. Namecheap declares a default namespace on the envelope and spells names with varying
-/// case (<c>Host</c> in the documentation, <c>host</c> in older answers), so every name is matched by its local name and
+/// Small readers for Namecheap's XML. Namecheap declares a default namespace on the envelope and spells names with
+/// varying
+/// case (<c>Host</c> in the documentation, <c>host</c> in older answers), so every name is matched by its local name
+/// and
 /// ignoring case.
 /// </summary>
 internal static class NamecheapXml
@@ -43,7 +45,8 @@ internal static class NamecheapXml
     public static string? Attr(this XElement? element, string name)
     {
         return element?.Attributes()
-            .FirstOrDefault(attribute => string.Equals(attribute.Name.LocalName, name, StringComparison.OrdinalIgnoreCase))
+            .FirstOrDefault(
+                attribute => string.Equals(attribute.Name.LocalName, name, StringComparison.OrdinalIgnoreCase))
             ?.Value;
     }
 

@@ -1,3 +1,5 @@
+using Innovayse.Hostpanel.Plugins.Namecheap.Tests.Support;
+
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests;
 
 /// <summary>
@@ -11,10 +13,12 @@ public sealed class OwnershipTests
     /// <returns>The text of the file.</returns>
     private static string ReadRepositoryFile(string name)
     {
-        return File.ReadAllText(Path.Combine(ReleaseMetadataTests.RepositoryRoot(), name));
+        return PluginFiles.ReadText(name);
     }
 
-    /// <summary>The notice names Innovayse as the owner and the Hostpanel contributors for the portions they wrote.</summary>
+    /// <summary>
+    /// The notice names Innovayse as the owner and the Hostpanel contributors for the portions they wrote.
+    /// </summary>
     [Fact]
     public void Notice_NamesInnovayseAndTheHostpanelContributors()
     {
@@ -46,7 +50,7 @@ public sealed class OwnershipTests
     [Fact]
     public void Readme_NamesTheLicenceOfTheManifest()
     {
-        using var manifest = System.Text.Json.JsonDocument.Parse(ReadRepositoryFile("plugin.json"));
+        using var manifest = PluginFiles.ParseManifest();
         var licence = manifest.RootElement.GetProperty("license").GetString();
 
         ReadRepositoryFile("README.md").Should().Contain($"`{licence}`");

@@ -1,6 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
 
-/// <summary>The names and fixed values of the parameters of the Namecheap API, written only in Infrastructure.</summary>
+/// <summary>
+/// The names and fixed values of the parameters of the Namecheap API, written only in Infrastructure.
+/// </summary>
 internal static class NamecheapFields
 {
     /// <summary>The API user, a global parameter.</summary>

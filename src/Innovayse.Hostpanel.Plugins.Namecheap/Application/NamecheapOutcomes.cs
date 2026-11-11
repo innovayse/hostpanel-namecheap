@@ -5,12 +5,17 @@ using Innovayse.Hostpanel.Plugins.Namecheap.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Application;
 
-/// <summary>The one place a failure of Namecheap becomes an outcome of the SDK, so every operation answers the same way.</summary>
+/// <summary>
+/// The one place a failure of Namecheap becomes an outcome of the SDK, so every operation answers the same way.
+/// </summary>
 internal static class NamecheapOutcomes
 {
     /// <summary>Gets the SDK's refusal reason for a failure that is a refusal.</summary>
     /// <param name="failure">The failure.</param>
-    /// <returns>The reason. <see cref="NamecheapFailure.NotFound"/> is not a refusal and is answered before this is asked, so it maps to <see cref="RegistrarRefusalReason.Other"/> only as a last resort.</returns>
+    /// <returns>
+    /// The reason. <see cref="NamecheapFailure.NotFound"/> is not a refusal and is answered before this is asked, so it
+    /// maps to <see cref="RegistrarRefusalReason.Other"/> only as a last resort.
+    /// </returns>
     public static RegistrarRefusalReason ReasonOf(NamecheapFailure failure)
     {
         return failure switch

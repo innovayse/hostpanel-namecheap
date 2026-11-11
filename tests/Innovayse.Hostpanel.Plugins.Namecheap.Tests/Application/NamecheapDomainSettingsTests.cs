@@ -5,7 +5,9 @@ using Innovayse.Hostpanel.Plugins.Namecheap.Tests.Fixtures;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Application;
 
-/// <summary>The operations that change the settings of a domain: the lock, privacy, the contact and the nameservers.</summary>
+/// <summary>
+/// The operations that change the settings of a domain: the lock, privacy, the contact and the nameservers.
+/// </summary>
 public sealed class NamecheapDomainSettingsTests
 {
     /// <summary>Locking a domain sends the lock action and the domain; unlocking sends the other one.</summary>
@@ -16,8 +18,12 @@ public sealed class NamecheapDomainSettingsTests
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName);
 
-        var lockResult = await harness.Plugin.SetRegistrarLockAsync(NamecheapSamples.Flag(true), CancellationToken.None);
-        var unlockResult = await harness.Plugin.SetRegistrarLockAsync(NamecheapSamples.Flag(false), CancellationToken.None);
+        var lockResult = await harness.Plugin.SetRegistrarLockAsync(
+            NamecheapSamples.Flag(true),
+            CancellationToken.None);
+        var unlockResult = await harness.Plugin.SetRegistrarLockAsync(
+            NamecheapSamples.Flag(false),
+            CancellationToken.None);
 
         lockResult.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         unlockResult.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
@@ -79,7 +85,9 @@ public sealed class NamecheapDomainSettingsTests
             .Form.Should().NotContainKey(NamecheapFields.ForwardedToEmail);
     }
 
-    /// <summary>A domain with no privacy subscription cannot have it switched on, and is already without it when switching off.</summary>
+    /// <summary>
+    /// A domain with no privacy subscription cannot have it switched on, and is already without it when switching off.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task Privacy_WithoutASubscription_CannotBeSwitchedOn_ButIsAlreadyOff()
@@ -119,7 +127,9 @@ public sealed class NamecheapDomainSettingsTests
         result.Value.Email.Should().Be(NamecheapSamples.ContactEmail);
     }
 
-    /// <summary>A changed contact is sent for all four roles; an incomplete one is refused before anything is sent.</summary>
+    /// <summary>
+    /// A changed contact is sent for all four roles; an incomplete one is refused before anything is sent.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task SetContact_SendsAllFourRoles_AndRefusesAnIncompleteContact()
@@ -128,9 +138,15 @@ public sealed class NamecheapDomainSettingsTests
         harness.Server.AddDomain(NamecheapSamples.DomainName);
 
         var sent = await harness.Plugin.SetContactAsync(
-            new RegistrarContactContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), NamecheapSamples.Contact()), CancellationToken.None);
+            new RegistrarContactContext(
+                NamecheapSamples.Connection(),
+                NamecheapSamples.Domain(),
+                NamecheapSamples.Contact()), CancellationToken.None);
         var refused = await harness.Plugin.SetContactAsync(
-            new RegistrarContactContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), NamecheapSamples.Contact() with { Email = string.Empty }), CancellationToken.None);
+            new RegistrarContactContext(
+                NamecheapSamples.Connection(),
+                NamecheapSamples.Domain(),
+                NamecheapSamples.Contact() with { Email = string.Empty }), CancellationToken.None);
 
         sent.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         refused.Reason.Should().Be(RegistrarRefusalReason.ContactInvalid);
@@ -148,22 +164,36 @@ public sealed class NamecheapDomainSettingsTests
         var domain = harness.Server.AddDomain(NamecheapSamples.DomainName);
         foreach (var (field, value) in new Dictionary<string, string>
         {
-            ["FirstName"] = " JANE ", ["LastName"] = "Doe", ["OrganizationName"] = "Acme Example", ["EmailAddress"] = NamecheapSamples.ContactEmail,
-            ["Phone"] = "+1.5550100123", ["Address1"] = "1 Example Street", ["Address2"] = string.Empty, ["City"] = "Springfield",
-            ["StateProvince"] = "IL", ["PostalCode"] = "62701", ["Country"] = "US",
+            ["FirstName"] = " JANE ",
+            ["LastName"] = "Doe",
+            ["OrganizationName"] = "Acme Example",
+            ["EmailAddress"] = NamecheapSamples.ContactEmail,
+            ["Phone"] = "+1.5550100123",
+            ["Address1"] = "1 Example Street",
+            ["Address2"] = string.Empty,
+            ["City"] = "Springfield",
+            ["StateProvince"] = "IL",
+            ["PostalCode"] = "62701",
+            ["Country"] = "US",
         })
         {
             domain.Registrant[field] = value;
         }
 
         var result = await harness.Plugin.SetContactAsync(
-            new RegistrarContactContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), NamecheapSamples.Contact()), CancellationToken.None);
+            new RegistrarContactContext(
+                NamecheapSamples.Connection(),
+                NamecheapSamples.Domain(),
+                NamecheapSamples.Contact()), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.AlreadyApplied);
         harness.Server.CountOf(NamecheapCommands.SetContacts).Should().Be(0);
     }
 
-    /// <summary>The nameservers are sent as one comma separated list, and an empty or blank list is refused before anything is sent.</summary>
+    /// <summary>
+    /// The nameservers are sent as one comma separated list, and an empty or blank list is refused before anything is
+    /// sent.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task SetNameservers_SendsTheList_AndRefusesAnEmptyOne()
@@ -172,11 +202,20 @@ public sealed class NamecheapDomainSettingsTests
         harness.Server.AddDomain(NamecheapSamples.DomainName);
 
         var sent = await harness.Plugin.SetNameserversAsync(
-            new RegistrarNameserversContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), ["ns1.example.net", " ns2.example.net "]), CancellationToken.None);
+            new RegistrarNameserversContext(
+                NamecheapSamples.Connection(),
+                NamecheapSamples.Domain(),
+                ["ns1.example.net", " ns2.example.net "]), CancellationToken.None);
         var empty = await harness.Plugin.SetNameserversAsync(
-            new RegistrarNameserversContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), []), CancellationToken.None);
+            new RegistrarNameserversContext(
+                NamecheapSamples.Connection(),
+                NamecheapSamples.Domain(),
+                []), CancellationToken.None);
         var blank = await harness.Plugin.SetNameserversAsync(
-            new RegistrarNameserversContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), ["ns1.example.net", " "]), CancellationToken.None);
+            new RegistrarNameserversContext(
+                NamecheapSamples.Connection(),
+                NamecheapSamples.Domain(),
+                ["ns1.example.net", " "]), CancellationToken.None);
 
         sent.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         empty.Reason.Should().Be(RegistrarRefusalReason.NameserverInvalid);
@@ -194,7 +233,10 @@ public sealed class NamecheapDomainSettingsTests
         harness.Server.AddDomain(NamecheapSamples.DomainName);
 
         var result = await harness.Plugin.SetNameserversAsync(
-            new RegistrarNameserversContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), ["DNS1.registrar-servers.test", "dns2.registrar-servers.test"]),
+            new RegistrarNameserversContext(
+                NamecheapSamples.Connection(),
+                NamecheapSamples.Domain(),
+                ["DNS1.registrar-servers.test", "dns2.registrar-servers.test"]),
             CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.AlreadyApplied);

@@ -4,7 +4,8 @@ using Microsoft.Extensions.Configuration;
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Fixtures;
 
 /// <summary>
-/// The real plugin wired to the real client, with the host's transport replaced by the fake Namecheap server: the only thing
+/// The real plugin wired to the real client, with the host's transport replaced by the fake Namecheap server: the only
+/// thing
 /// faked is the HTTP boundary. It also holds the recorded log so a test can prove what never reaches it.
 /// </summary>
 public sealed class NamecheapHarness

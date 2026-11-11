@@ -4,7 +4,9 @@ using Innovayse.Hostpanel.Plugins.Namecheap.Tests.Fixtures;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Domain;
 
-/// <summary>The connection never prints its key or its account, so a log line or an exception that holds it cannot leak them.</summary>
+/// <summary>
+/// The connection never prints its key or its account, so a log line or an exception that holds it cannot leak them.
+/// </summary>
 public sealed class NamecheapConnectionPrintingTests
 {
     /// <summary>The generated text of the connection masks the key and the user and keeps the address.</summary>

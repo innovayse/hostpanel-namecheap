@@ -5,13 +5,16 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Manifest;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Application;
+using Innovayse.Hostpanel.Plugins.Namecheap.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests;
 
 /// <summary>
 /// Tests for <c>plugin.json</c>, read the way the host reads it: the SDK's <see cref="PluginManifest"/> with
-/// case-insensitive names and camel case enum names. They pin what an installation relies on: the plugin id, the type, the
-/// capabilities that must agree with the interfaces the class implements, and the settings the host maps to the account.
+/// case-insensitive names and camel case enum names. They pin what an installation relies on: the plugin id, the type,
+/// the
+/// capabilities that must agree with the interfaces the class implements, and the settings the host maps to the
+/// account.
 /// </summary>
 public sealed partial class PluginManifestTests
 {
@@ -29,22 +32,24 @@ public sealed partial class PluginManifestTests
     /// The settings the host collects and maps onto the account it hands every call. The keys are the ones the built in
     /// provider stored its values under, so a saved account carries over under the same plugin id.
     /// </summary>
-    private static readonly string[] ExpectedSettingKeys = ["api_username", "api_key", "client_ip", "api_url", "test_mode"];
+    private static readonly string[] ExpectedSettingKeys =
+        ["api_username", "api_key", "client_ip", "api_url", "test_mode"];
 
     /// <summary>Matches a text key: dot separated words with no spaces, such as <c>setting.apiKey</c>.</summary>
     /// <returns>The compiled pattern.</returns>
     [GeneratedRegex(@"\A[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)+\z")]
     private static partial Regex TextKeyPattern();
 
-    /// <summary>Reads the manifest that ships with the plugin.</summary>
+    /// <summary>Reads the manifest the way the host does.</summary>
     /// <returns>The parsed manifest.</returns>
     private static PluginManifest ReadManifest()
     {
-        var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json"));
-        return JsonSerializer.Deserialize<PluginManifest>(json, HostJsonOptions)!;
+        return JsonSerializer.Deserialize<PluginManifest>(PluginFiles.ReadManifestText(), HostJsonOptions)!;
     }
 
-    /// <summary>The id, the type, the owner and the manifest version are the ones the installation is built on.</summary>
+    /// <summary>
+    /// The id, the type, the owner and the manifest version are the ones the installation is built on.
+    /// </summary>
     [Fact]
     public void Manifest_IsAVersion2RegistrarPluginOwnedByInnovayse()
     {
@@ -68,7 +73,9 @@ public sealed partial class PluginManifestTests
         manifest.Version.Should().Be($"{assemblyVersion.Major}.{assemblyVersion.Minor}.{assemblyVersion.Build}");
     }
 
-    /// <summary>The entry point names a public type of the plugin assembly that implements the registrar contract.</summary>
+    /// <summary>
+    /// The entry point names a public type of the plugin assembly that implements the registrar contract.
+    /// </summary>
     [Fact]
     public void Manifest_EntryPointIsARegistrarPluginInThePluginAssembly()
     {
@@ -82,7 +89,9 @@ public sealed partial class PluginManifestTests
         typeof(IRegistrarOperationsPlugin).IsAssignableFrom(entry).Should().BeTrue();
     }
 
-    /// <summary>The capability list agrees with the code: each capability is listed exactly when its interface is implemented.</summary>
+    /// <summary>
+    /// The capability list agrees with the code: each capability is listed exactly when its interface is implemented.
+    /// </summary>
     [Fact]
     public void Manifest_CapabilitiesAgreeWithTheImplementedInterfaces()
     {
@@ -109,7 +118,10 @@ public sealed partial class PluginManifestTests
         ReadManifest().ServerModules.Should().BeEmpty();
     }
 
-    /// <summary>The settings are the ones the host maps onto the account, typed, with the key and the user required and the key secret.</summary>
+    /// <summary>
+    /// The settings are the ones the host maps onto the account, typed, with the key and the user required and the key
+    /// secret.
+    /// </summary>
     [Fact]
     public void Settings_AreTheAccountSettings()
     {
@@ -125,7 +137,9 @@ public sealed partial class PluginManifestTests
         settings["api_url"].Type.Should().Be(PluginSettingType.Url);
         settings["api_url"].Required.Should().BeFalse();
         settings["test_mode"].Type.Should().Be(PluginSettingType.Boolean);
-        settings["test_mode"].Default.Should().Be("false", "the live API is the default and the sandbox is chosen on purpose");
+        settings["test_mode"].Default.Should().Be(
+            "false",
+            "the live API is the default and the sandbox is chosen on purpose");
     }
 
     /// <summary>English, Russian and Armenian define the same keys.</summary>
@@ -168,35 +182,41 @@ public sealed partial class PluginManifestTests
     [Fact]
     public void Manifest_IconIsAPlainSvgInsideThePackage()
     {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json")));
+        using var manifest = PluginFiles.ParseManifest();
         var icon = manifest.RootElement.GetProperty("icon").GetString();
 
         icon.Should().Be("assets/icon.svg");
         manifest.RootElement.GetProperty("color").GetString().Should().MatchRegex("^#[0-9a-fA-F]{6}$");
 
-        var path = Path.Combine(AppContext.BaseDirectory, icon!);
-        File.Exists(path).Should().BeTrue("The icon named by plugin.json must ship beside the manifest.");
+        var path = PluginFiles.FileOf(icon!);
+        File.Exists(path).Should().BeTrue("The icon named by plugin.json must exist in the repository.");
 
         // XDocument.Load refuses a DTD by default, so an entity cannot pull in anything external.
         var root = System.Xml.Linq.XDocument.Load(path).Root!;
         root.Name.LocalName.Should().Be("svg");
         root.Name.NamespaceName.Should().Be("http://www.w3.org/2000/svg");
 
-        var forbidden = new[] { "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set" };
+        var forbidden = new[]
+        {
+            "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set",
+        };
         foreach (var element in root.DescendantsAndSelf())
         {
             forbidden.Should().NotContain(element.Name.LocalName);
 
             foreach (var attribute in element.Attributes())
             {
-                attribute.Name.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase).Should().BeFalse($"Event handler {attribute.Name.LocalName} is not allowed.");
+                attribute.Name.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase).Should()
+                    .BeFalse($"Event handler {attribute.Name.LocalName} is not allowed.");
 
                 if (attribute.Name.LocalName.Equals("href", StringComparison.OrdinalIgnoreCase))
                 {
                     attribute.Value.Should().StartWith("#");
                 }
 
-                if (attribute.Name.LocalName != "xmlns" && attribute.Name.NamespaceName != "http://www.w3.org/2000/xmlns/")
+                var isNamespaceDeclaration = attribute.Name.LocalName == "xmlns"
+                    || attribute.Name.NamespaceName == "http://www.w3.org/2000/xmlns/";
+                if (!isNamespaceDeclaration)
                 {
                     attribute.Value.ToLowerInvariant().Should().NotContain("javascript:");
                     attribute.Value.ToLowerInvariant().Should().NotContain("http:");

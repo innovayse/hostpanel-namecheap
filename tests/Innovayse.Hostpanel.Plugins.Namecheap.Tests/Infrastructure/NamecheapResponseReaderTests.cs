@@ -3,7 +3,9 @@ using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Xml;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Infrastructure;
 
-/// <summary>How the envelope of a Namecheap answer is read, and that a body that is not one is never taken for a verdict.</summary>
+/// <summary>
+/// How the envelope of a Namecheap answer is read, and that a body that is not one is never taken for a verdict.
+/// </summary>
 public sealed class NamecheapResponseReaderTests
 {
     /// <summary>The command named in the exceptions.</summary>
@@ -12,7 +14,11 @@ public sealed class NamecheapResponseReaderTests
     /// <summary>An answer that says OK gives the result element, with or without the envelope namespace.</summary>
     /// <param name="body">The body.</param>
     [Theory]
-    [InlineData("""<ApiResponse xmlns="http://api.namecheap.com/xml.response" Status="OK"><CommandResponse><Thing A="1" /></CommandResponse></ApiResponse>""")]
+    [InlineData(
+        """
+        <ApiResponse xmlns="http://api.namecheap.com/xml.response" Status="OK">
+        <CommandResponse><Thing A="1" /></CommandResponse></ApiResponse>
+        """)]
     [InlineData("""<ApiResponse Status="ok"><CommandResponse><Thing A="1" /></CommandResponse></ApiResponse>""")]
     public void Read_GivesTheResultOfAnOkAnswer(string body)
     {
@@ -26,14 +32,21 @@ public sealed class NamecheapResponseReaderTests
     [Fact]
     public void Read_GivesTheNumberOfAnErrorAnswer()
     {
-        var response = NamecheapResponseReader.Read(
-            """<ApiResponse Status="ERROR"><Errors><Error Number="3019166">Sentence about a domain</Error></Errors></ApiResponse>""", Command);
+        const string body = """
+            <ApiResponse Status="ERROR"><Errors>
+            <Error Number="3019166">Sentence about a domain</Error></Errors></ApiResponse>
+            """;
+
+        var response = NamecheapResponseReader.Read(body, Command);
 
         response.ErrorNumber.Should().Be("3019166");
         response.CommandResponse.Should().BeNull();
     }
 
-    /// <summary>An error number that is not made of digits, or has none, is read as a number no list knows, so text cannot get into a log line.</summary>
+    /// <summary>
+    /// An error number that is not made of digits, or has none, is read as a number no list knows, so text cannot get
+    /// into a log line.
+    /// </summary>
     /// <param name="error">The error element.</param>
     [Theory]
     [InlineData("""<Error Number="12 injected">x</Error>""")]
@@ -41,7 +54,9 @@ public sealed class NamecheapResponseReaderTests
     [InlineData("""<Error Number="123456789012">x</Error>""")]
     public void Read_ReadsAnUnreadableErrorNumberAsUnknown(string error)
     {
-        var response = NamecheapResponseReader.Read($"""<ApiResponse Status="ERROR"><Errors>{error}</Errors></ApiResponse>""", Command);
+        var response = NamecheapResponseReader.Read(
+            $"""<ApiResponse Status="ERROR"><Errors>{error}</Errors></ApiResponse>""",
+            Command);
 
         response.ErrorNumber.Should().Be("0");
     }
@@ -58,7 +73,8 @@ public sealed class NamecheapResponseReaderTests
     {
         var act = () => NamecheapResponseReader.Read(body, Command);
 
-        act.Should().Throw<NamecheapUnexpectedReplyException>().Which.Message.Should().Contain(Command).And.NotContain("Bad gateway");
+        act.Should().Throw<NamecheapUnexpectedReplyException>().Which.Message.Should().Contain(
+            Command).And.NotContain("Bad gateway");
     }
 
     /// <summary>A DTD is prohibited, so an entity cannot pull in anything.</summary>

@@ -8,18 +8,29 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Application;
 /// <summary>The operations about the account: the price list, the WHOIS record and the connection test.</summary>
 public sealed class NamecheapAccountTests
 {
-    /// <summary>A price list with prices for registration, transfer and renewal, one of them with more decimals than money has.</summary>
+    /// <summary>
+    /// A price list with prices for registration, transfer and renewal, one of them with more decimals than money has.
+    /// </summary>
     private const string PriceList = """
         <?xml version="1.0"?><ApiResponse xmlns="http://api.namecheap.com/xml.response" Status="OK"><CommandResponse>
         <UserGetPricingResult><ProductType Name="DOMAIN">
-        <ProductCategory Name="REGISTER"><Product Name="com"><Price Duration="1" DurationType="YEAR" Price="6.005" Currency="USD" /><Price Duration="2" DurationType="YEAR" Price="12.00" Currency="USD" /></Product></ProductCategory>
-        <ProductCategory Name="RENEW"><Product Name="com"><Price Duration="1" DurationType="YEAR" Price="9.99" Currency="USD" /></Product><Product Name="net"><Price Duration="1" DurationType="YEAR" Price="11.50" Currency="USD" /></Product></ProductCategory>
-        <ProductCategory Name="TRANSFER"><Product Name="com"><Price Duration="1" DurationType="YEAR" Price="7.25" Currency="USD" /></Product></ProductCategory>
-        <ProductCategory Name="REACTIVATE"><Product Name="com"><Price Duration="1" DurationType="YEAR" Price="99.99" Currency="USD" /></Product></ProductCategory>
+        <ProductCategory Name="REGISTER"><Product Name="com">
+        <Price Duration="1" DurationType="YEAR" Price="6.005" Currency="USD" />
+        <Price Duration="2" DurationType="YEAR" Price="12.00" Currency="USD" /></Product></ProductCategory>
+        <ProductCategory Name="RENEW"><Product Name="com">
+        <Price Duration="1" DurationType="YEAR" Price="9.99" Currency="USD" /></Product><Product Name="net">
+        <Price Duration="1" DurationType="YEAR" Price="11.50" Currency="USD" /></Product></ProductCategory>
+        <ProductCategory Name="TRANSFER"><Product Name="com">
+        <Price Duration="1" DurationType="YEAR" Price="7.25" Currency="USD" /></Product></ProductCategory>
+        <ProductCategory Name="REACTIVATE"><Product Name="com">
+        <Price Duration="1" DurationType="YEAR" Price="99.99" Currency="USD" /></Product></ProductCategory>
         </ProductType></UserGetPricingResult></CommandResponse></ApiResponse>
         """;
 
-    /// <summary>The price list is read exactly as written: no rounding, one entry per top level domain, only the three kinds of price.</summary>
+    /// <summary>
+    /// The price list is read exactly as written: no rounding, one entry per top level domain, only the three kinds of
+    /// price.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task Pricing_IsReadExactly_WithoutRounding()
@@ -27,7 +38,9 @@ public sealed class NamecheapAccountTests
         var harness = new NamecheapHarness();
         harness.Server.RawReply = PriceList;
 
-        var result = await harness.Plugin.GetTldPricingAsync(new RegistrarPricingContext(NamecheapSamples.Connection()), CancellationToken.None);
+        var result = await harness.Plugin.GetTldPricingAsync(
+            new RegistrarPricingContext(NamecheapSamples.Connection()),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         var list = result.Value!;
@@ -49,10 +62,15 @@ public sealed class NamecheapAccountTests
     {
         var harness = new NamecheapHarness();
         harness.Server.RawReply = """
-            <?xml version="1.0"?><ApiResponse Status="OK"><CommandResponse><UserGetPricingResult><ProductType Name="DOMAIN"><ProductCategory Name="REGISTER"><Product Name="com"><Price Duration="1" DurationType="YEAR" Price="cheap" Currency="USD" /></Product></ProductCategory></ProductType></UserGetPricingResult></CommandResponse></ApiResponse>
+            <?xml version="1.0"?><ApiResponse Status="OK"><CommandResponse><UserGetPricingResult>
+            <ProductType Name="DOMAIN"><ProductCategory Name="REGISTER"><Product Name="com">
+            <Price Duration="1" DurationType="YEAR" Price="cheap" Currency="USD" /></Product></ProductCategory>
+            </ProductType></UserGetPricingResult></CommandResponse></ApiResponse>
             """;
 
-        var act = () => harness.Plugin.GetTldPricingAsync(new RegistrarPricingContext(NamecheapSamples.Connection()), CancellationToken.None);
+        var act = () => harness.Plugin.GetTldPricingAsync(
+            new RegistrarPricingContext(NamecheapSamples.Connection()),
+            CancellationToken.None);
 
         await act.Should().ThrowAsync<NamecheapUnexpectedReplyException>();
     }
@@ -64,15 +82,22 @@ public sealed class NamecheapAccountTests
     {
         var harness = new NamecheapHarness();
         harness.Server.RawReply = """
-            <?xml version="1.0"?><ApiResponse Status="OK"><CommandResponse><UserGetPricingResult><ProductType Name="DOMAIN"><ProductCategory Name="REGISTER"><Product Name="com"><Price Duration="1" DurationType="YEAR" Price="8.88" /></Product></ProductCategory></ProductType></UserGetPricingResult></CommandResponse></ApiResponse>
+            <?xml version="1.0"?><ApiResponse Status="OK"><CommandResponse><UserGetPricingResult>
+            <ProductType Name="DOMAIN"><ProductCategory Name="REGISTER"><Product Name="com">
+            <Price Duration="1" DurationType="YEAR" Price="8.88" /></Product></ProductCategory></ProductType>
+            </UserGetPricingResult></CommandResponse></ApiResponse>
             """;
 
-        var act = () => harness.Plugin.GetTldPricingAsync(new RegistrarPricingContext(NamecheapSamples.Connection()), CancellationToken.None);
+        var act = () => harness.Plugin.GetTldPricingAsync(
+            new RegistrarPricingContext(NamecheapSamples.Connection()),
+            CancellationToken.None);
 
         await act.Should().ThrowAsync<NamecheapUnexpectedReplyException>();
     }
 
-    /// <summary>The WHOIS record of a held domain names the registrant by organization, with the dates Namecheap reports.</summary>
+    /// <summary>
+    /// The WHOIS record of a held domain names the registrant by organization, with the dates Namecheap reports.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task Whois_OfAHeldDomain_NamesTheRegistrantAndTheDates()
@@ -84,7 +109,9 @@ public sealed class NamecheapAccountTests
         domain.Registrant["OrganizationName"] = "Acme Example";
 
         var result = await harness.Plugin.GetWhoisAsync(
-            new RegistrarWhoisContext(NamecheapSamples.Connection(), NamecheapSamples.DomainName), CancellationToken.None);
+            new RegistrarWhoisContext(
+                NamecheapSamples.Connection(),
+                NamecheapSamples.DomainName), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         result.Value!.Registrar.Should().Be("Namecheap");
@@ -94,7 +121,9 @@ public sealed class NamecheapAccountTests
         result.ToString().Should().NotContain("Acme Example");
     }
 
-    /// <summary>A name the account does not hold is not found, because Namecheap's API has no lookup for other names.</summary>
+    /// <summary>
+    /// A name the account does not hold is not found, because Namecheap's API has no lookup for other names.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task Whois_OfAnotherName_IsNotFound()
@@ -114,10 +143,14 @@ public sealed class NamecheapAccountTests
     {
         var harness = new NamecheapHarness();
         harness.Server.RawReply = """
-            <?xml version="1.0"?><ApiResponse Status="OK"><CommandResponse><DomainGetInfoResult DomainName="example.com"><DomainDetails /></DomainGetInfoResult></CommandResponse></ApiResponse>
+            <?xml version="1.0"?><ApiResponse Status="OK"><CommandResponse>
+            <DomainGetInfoResult DomainName="example.com"><DomainDetails /></DomainGetInfoResult></CommandResponse>
+            </ApiResponse>
             """;
 
-        var act = () => harness.Plugin.GetWhoisAsync(new RegistrarWhoisContext(NamecheapSamples.Connection(), NamecheapSamples.DomainName), CancellationToken.None);
+        var act = () => harness.Plugin.GetWhoisAsync(
+            new RegistrarWhoisContext(NamecheapSamples.Connection(), NamecheapSamples.DomainName),
+            CancellationToken.None);
 
         await act.Should().ThrowAsync<NamecheapUnexpectedReplyException>();
     }
@@ -130,26 +163,35 @@ public sealed class NamecheapAccountTests
         var harness = new NamecheapHarness();
 
         var result = await harness.Plugin.TestConnectionAsync(
-            new RegistrarTestConnectionContext(NamecheapSamples.Connection("another-invented-key", null, false)), CancellationToken.None);
+            new RegistrarTestConnectionContext(
+                NamecheapSamples.Connection("another-invented-key", null, false)), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelConnectionOutcome.AuthenticationFailed);
         result.Version.Should().BeNull();
         result.AccountCount.Should().BeNull();
-        harness.LoggedText.Should().NotContain(FakeNamecheapServer.ErrorSentence).And.NotContain("another-invented-key");
+        harness.LoggedText.Should().NotContain(
+            FakeNamecheapServer.ErrorSentence).And.NotContain("another-invented-key");
     }
 
-    /// <summary>A server that does not answer, or answers something that is not Namecheap's API, is unreachable, never an exception.</summary>
+    /// <summary>
+    /// A server that does not answer, or answers something that is not Namecheap's API, is unreachable, never an
+    /// exception.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task ConnectionTest_WhenNamecheapCannotBeReached_IsUnreachable()
     {
         var harness = new NamecheapHarness();
         harness.Server.Down = true;
-        var down = await harness.Plugin.TestConnectionAsync(new RegistrarTestConnectionContext(NamecheapSamples.Connection()), CancellationToken.None);
+        var down = await harness.Plugin.TestConnectionAsync(
+            new RegistrarTestConnectionContext(NamecheapSamples.Connection()),
+            CancellationToken.None);
 
         harness.Server.Down = false;
         harness.Server.RawReply = "<html>not the API</html>";
-        var notApi = await harness.Plugin.TestConnectionAsync(new RegistrarTestConnectionContext(NamecheapSamples.Connection()), CancellationToken.None);
+        var notApi = await harness.Plugin.TestConnectionAsync(
+            new RegistrarTestConnectionContext(NamecheapSamples.Connection()),
+            CancellationToken.None);
 
         down.Outcome.Should().Be(PanelConnectionOutcome.Unreachable);
         notApi.Outcome.Should().Be(PanelConnectionOutcome.Unreachable);
@@ -164,7 +206,9 @@ public sealed class NamecheapAccountTests
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 
-        var act = () => harness.Plugin.TestConnectionAsync(new RegistrarTestConnectionContext(NamecheapSamples.Connection()), cancelled.Token);
+        var act = () => harness.Plugin.TestConnectionAsync(
+            new RegistrarTestConnectionContext(NamecheapSamples.Connection()),
+            cancelled.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
     }

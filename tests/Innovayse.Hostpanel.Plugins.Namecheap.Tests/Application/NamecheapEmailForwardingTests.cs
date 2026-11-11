@@ -7,7 +7,8 @@ using Innovayse.Hostpanel.Plugins.Namecheap.Tests.Fixtures;
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Application;
 
 /// <summary>
-/// The e-mail forwarding operations. Namecheap replaces all rules on every write, so a change keeps the rules it did not
+/// The e-mail forwarding operations. Namecheap replaces all rules on every write, so a change keeps the rules it did
+/// not
 /// mean to touch; forwarding has no switch, so the switch is answered from the rules and the nameservers.
 /// </summary>
 public sealed class NamecheapEmailForwardingTests
@@ -29,7 +30,10 @@ public sealed class NamecheapEmailForwardingTests
     /// <returns>The context.</returns>
     private static RegistrarEmailForwardingRuleContext Rule(string source, string destination)
     {
-        return new RegistrarEmailForwardingRuleContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), new RegistrarEmailForwardingRule(source, destination));
+        return new RegistrarEmailForwardingRuleContext(
+            NamecheapSamples.Connection(),
+            NamecheapSamples.Domain(),
+            new RegistrarEmailForwardingRule(source, destination));
     }
 
     /// <summary>Adding a rule keeps the existing rules.</summary>
@@ -39,11 +43,14 @@ public sealed class NamecheapEmailForwardingTests
     {
         var (harness, domain) = WithRules();
 
-        var result = await harness.Plugin.AddEmailForwardingRuleAsync(Rule("support", "support@destination.test"), CancellationToken.None);
+        var result = await harness.Plugin.AddEmailForwardingRuleAsync(
+            Rule("support", "support@destination.test"),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         domain.Forwards.Select(rule => rule.Mailbox).Should().Equal("sales", "info", "support");
-        var form = harness.Server.Requests.Single(request => request.Command == NamecheapCommands.DnsSetEmailForwarding).Form;
+        var form = harness.Server.Requests.Single(
+            request => request.Command == NamecheapCommands.DnsSetEmailForwarding).Form;
         form["MailBox3"].Should().Be("support");
         form["ForwardTo3"].Should().Be("support@destination.test");
     }
@@ -55,19 +62,25 @@ public sealed class NamecheapEmailForwardingTests
     {
         var (harness, domain) = WithRules();
 
-        await harness.Plugin.AddEmailForwardingRuleAsync(Rule("support@example.com", "support@destination.test"), CancellationToken.None);
+        await harness.Plugin.AddEmailForwardingRuleAsync(
+            Rule("support@example.com", "support@destination.test"),
+            CancellationToken.None);
 
         domain.Forwards.Select(rule => rule.Mailbox).Should().Equal("sales", "info", "support");
     }
 
-    /// <summary>Adding a rule for a mailbox that has one replaces its destination, as the host's own provider did.</summary>
+    /// <summary>
+    /// Adding a rule for a mailbox that has one replaces its destination, as the host's own provider did.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task AddRule_ForAMailboxThatHasOne_ReplacesTheDestination()
     {
         var (harness, domain) = WithRules();
 
-        var result = await harness.Plugin.AddEmailForwardingRuleAsync(Rule("SALES", "other@destination.test"), CancellationToken.None);
+        var result = await harness.Plugin.AddEmailForwardingRuleAsync(
+            Rule("SALES", "other@destination.test"),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         domain.Forwards.Should().HaveCount(2);
@@ -81,7 +94,9 @@ public sealed class NamecheapEmailForwardingTests
     {
         var (harness, _) = WithRules();
 
-        var result = await harness.Plugin.UpdateEmailForwardingRuleAsync(Rule("nobody", "x@destination.test"), CancellationToken.None);
+        var result = await harness.Plugin.UpdateEmailForwardingRuleAsync(
+            Rule("nobody", "x@destination.test"),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
         harness.Server.CountOf(NamecheapCommands.DnsSetEmailForwarding).Should().Be(0);
@@ -95,13 +110,18 @@ public sealed class NamecheapEmailForwardingTests
         var (harness, domain) = WithRules();
 
         var result = await harness.Plugin.DeleteEmailForwardingRuleAsync(
-            new RegistrarEmailForwardingRemovalContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), "sales"), CancellationToken.None);
+            new RegistrarEmailForwardingRemovalContext(
+                NamecheapSamples.Connection(),
+                NamecheapSamples.Domain(),
+                "sales"), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         domain.Forwards.Select(rule => rule.Mailbox).Should().Equal("info");
     }
 
-    /// <summary>Switching forwarding on is available for a domain on Namecheap's nameservers and refused for one that is not.</summary>
+    /// <summary>
+    /// Switching forwarding on is available for a domain on Namecheap's nameservers and refused for one that is not.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task Switch_On_FollowsTheNameservers()
@@ -110,8 +130,12 @@ public sealed class NamecheapEmailForwardingTests
         harness.Server.AddDomain("hosted.com");
         harness.Server.AddDomain("custom.com").OurDns = false;
 
-        var hosted = await harness.Plugin.SetEmailForwardingAsync(NamecheapSamples.Flag(true, "hosted.com"), CancellationToken.None);
-        var custom = await harness.Plugin.SetEmailForwardingAsync(NamecheapSamples.Flag(true, "custom.com"), CancellationToken.None);
+        var hosted = await harness.Plugin.SetEmailForwardingAsync(
+            NamecheapSamples.Flag(true, "hosted.com"),
+            CancellationToken.None);
+        var custom = await harness.Plugin.SetEmailForwardingAsync(
+            NamecheapSamples.Flag(true, "custom.com"),
+            CancellationToken.None);
 
         hosted.Outcome.Should().Be(PanelOperationOutcome.AlreadyApplied);
         custom.Outcome.Should().Be(PanelOperationOutcome.Refused);
@@ -129,6 +153,7 @@ public sealed class NamecheapEmailForwardingTests
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         domain.Forwards.Should().BeEmpty();
-        harness.Server.Requests.Last().Form.Keys.Should().NotContain(key => key.StartsWith("MailBox", StringComparison.Ordinal));
+        harness.Server.Requests.Last().Form.Keys.Should().NotContain(
+            key => key.StartsWith("MailBox", StringComparison.Ordinal));
     }
 }

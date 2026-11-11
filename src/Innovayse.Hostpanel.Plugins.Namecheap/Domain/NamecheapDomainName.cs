@@ -12,7 +12,9 @@ public sealed record NamecheapDomainName(string Label, string Tld)
 
     /// <summary>Splits a domain name.</summary>
     /// <param name="domainName">The name as the host stores it.</param>
-    /// <returns>The split name, or <see langword="null"/> when the text is not a name with at least two labels.</returns>
+    /// <returns>
+    /// The split name, or <see langword="null"/> when the text is not a name with at least two labels.
+    /// </returns>
     public static NamecheapDomainName? TrySplit(string? domainName)
     {
         if (string.IsNullOrWhiteSpace(domainName))

@@ -55,12 +55,18 @@ public static class NamecheapFailures
         ["2033409"] = NamecheapFailure.AccessDenied,
     };
 
-    /// <summary>Tells whether an error number is one of the authentication errors that every command can answer.</summary>
+    /// <summary>
+    /// Tells whether an error number is one of the authentication errors that every command can answer.
+    /// </summary>
     /// <param name="errorNumber">The error number.</param>
-    /// <returns><see langword="true"/> for an unknown or locked user, a bad key or an address that is not allowed.</returns>
+    /// <returns>
+    /// <see langword="true"/> for an unknown or locked user, a bad key or an address that is not allowed.
+    /// </returns>
     public static bool IsAuthentication(string errorNumber)
     {
-        return errorNumber.Length == NumberLength && errorNumber.StartsWith(AuthenticationPrefix, StringComparison.Ordinal);
+        return errorNumber.Length == NumberLength && errorNumber.StartsWith(
+            AuthenticationPrefix,
+            StringComparison.Ordinal);
     }
 
     /// <summary>Classifies an error number.</summary>
@@ -71,7 +77,9 @@ public static class NamecheapFailures
     {
         if (errorNumber == AmbiguousNumber)
         {
-            return kind == NamecheapCommandKind.Purchase ? NamecheapFailure.InsufficientFunds : NamecheapFailure.NotFound;
+            return kind == NamecheapCommandKind.Purchase
+                ? NamecheapFailure.InsufficientFunds
+                : NamecheapFailure.NotFound;
         }
 
         if (IsAuthentication(errorNumber))

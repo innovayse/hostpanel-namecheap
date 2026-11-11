@@ -46,7 +46,10 @@ internal static class NamecheapPricingReader
     /// <param name="response">The <c>CommandResponse</c> element.</param>
     /// <param name="command">The command, for the exception.</param>
     /// <returns>One entry per top level domain with at least one price, in lower case without a leading dot.</returns>
-    /// <exception cref="NamecheapUnexpectedReplyException">The answer holds no result, or a duration, a price or a currency is missing or unreadable, or one top level domain is priced in two currencies.</exception>
+    /// <exception cref="NamecheapUnexpectedReplyException">
+    /// The answer holds no result, or a duration, a price or a currency is missing or unreadable, or one top level
+    /// domain is priced in two currencies.
+    /// </exception>
     public static IReadOnlyList<RegistrarTldPricing> Read(XElement? response, string command)
     {
         var result = response.Child(PricingResult) ?? throw new NamecheapUnexpectedReplyException(command);
@@ -55,7 +58,9 @@ internal static class NamecheapPricingReader
         var transfer = new Dictionary<string, Dictionary<int, decimal>>(StringComparer.Ordinal);
         var renew = new Dictionary<string, Dictionary<int, decimal>>(StringComparer.Ordinal);
 
-        foreach (var type in result.Children(ProductTypeName).Where(entry => string.Equals(entry.Attr("Name"), DomainProductType, StringComparison.OrdinalIgnoreCase)))
+        var domainTypes = result.Children(ProductTypeName).Where(
+            entry => string.Equals(entry.Attr("Name"), DomainProductType, StringComparison.OrdinalIgnoreCase));
+        foreach (var type in domainTypes)
         {
             foreach (var category in type.Children(ProductCategoryName))
             {
@@ -87,7 +92,9 @@ internal static class NamecheapPricingReader
     /// <param name="table">The table of a category.</param>
     /// <param name="tld">The top level domain.</param>
     /// <returns>The price by number of years; empty when the category has no price for it.</returns>
-    private static IReadOnlyDictionary<int, decimal> PeriodsOf(Dictionary<string, Dictionary<int, decimal>> table, string tld)
+    private static IReadOnlyDictionary<int, decimal> PeriodsOf(
+        Dictionary<string, Dictionary<int, decimal>> table,
+        string tld)
     {
         return table.TryGetValue(tld, out var periods) ? periods : new Dictionary<int, decimal>();
     }
@@ -118,7 +125,11 @@ internal static class NamecheapPricingReader
     /// <param name="target">The table of the category.</param>
     /// <param name="currencies">The currency of each top level domain, filled as prices are read.</param>
     /// <param name="command">The command, for the exception.</param>
-    private static void ReadProduct(XElement product, Dictionary<string, Dictionary<int, decimal>> target, Dictionary<string, string> currencies, string command)
+    private static void ReadProduct(
+        XElement product,
+        Dictionary<string, Dictionary<int, decimal>> target,
+        Dictionary<string, string> currencies,
+        string command)
     {
         var tld = product.Attr("Name")?.Trim().TrimStart('.').ToLowerInvariant();
         if (string.IsNullOrEmpty(tld))
@@ -136,7 +147,8 @@ internal static class NamecheapPricingReader
                 continue;
             }
 
-            var years = NamecheapXml.ToInt(price.Attr("Duration")) ?? throw new NamecheapUnexpectedReplyException(command);
+            var years = NamecheapXml.ToInt(
+                price.Attr("Duration")) ?? throw new NamecheapUnexpectedReplyException(command);
             if (!decimal.TryParse(amountText, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
             {
                 throw new NamecheapUnexpectedReplyException(command);

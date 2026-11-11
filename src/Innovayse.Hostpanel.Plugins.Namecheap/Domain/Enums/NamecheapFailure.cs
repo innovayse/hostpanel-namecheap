@@ -1,7 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Domain.Enums;
 
 /// <summary>
-/// Why Namecheap did not do what a command asked, in the plugin's own terms. The application layer turns a value into the
+/// Why Namecheap did not do what a command asked, in the plugin's own terms. The application layer turns a value into
+/// the
 /// SDK's outcome or refusal reason; Namecheap's sentence is never kept.
 /// </summary>
 public enum NamecheapFailure

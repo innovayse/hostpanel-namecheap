@@ -5,7 +5,9 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Infrastructure;
 /// <summary>How an authorization code is spelled on the wire.</summary>
 public sealed class NamecheapEppCodeTests
 {
-    /// <summary>A code of letters and digits is sent as it is; one with special characters is base64 encoded behind the prefix.</summary>
+    /// <summary>
+    /// A code of letters and digits is sent as it is; one with special characters is base64 encoded behind the prefix.
+    /// </summary>
     /// <param name="code">The code.</param>
     /// <param name="expected">The text sent.</param>
     [Theory]

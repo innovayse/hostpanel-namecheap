@@ -7,8 +7,10 @@ using Innovayse.Hostpanel.Plugins.Namecheap.Tests.Fixtures;
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Application;
 
 /// <summary>
-/// The promises of <see cref="IRegistrarOperationsPlugin"/> and its optional interfaces that the compiler cannot see, checked
-/// with the SDK's own <see cref="RegistrarContract"/> against a fake Namecheap account that behaves as the real one does:
+/// The promises of <see cref="IRegistrarOperationsPlugin"/> and its optional interfaces that the compiler cannot see,
+/// checked
+/// with the SDK's own <see cref="RegistrarContract"/> against a fake Namecheap account that behaves as the real one
+/// does:
 /// it keeps the state, so a repeat of a purchase would buy again unless the plugin recognises the earlier work.
 /// </summary>
 public sealed class NamecheapRegistrarContractTests
@@ -16,13 +18,22 @@ public sealed class NamecheapRegistrarContractTests
     /// <summary>The expiry the host holds for the domain before a renewal.</summary>
     private static readonly DateTimeOffset HeldExpiry = new(FakeNamecheapServer.Today.AddYears(1));
 
-    /// <summary>Repeating a registration answers already applied with the same reference and buys the domain once.</summary>
+    /// <summary>
+    /// Repeating a registration answers already applied with the same reference and buys the domain once.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task Register_IsIdempotent()
     {
         var harness = new NamecheapHarness();
-        var context = new RegistrarRegisterContext(NamecheapSamples.Connection(), "fresh.com", 1, true, false, [], NamecheapSamples.Contact());
+        var context = new RegistrarRegisterContext(
+            NamecheapSamples.Connection(),
+            "fresh.com",
+            1,
+            true,
+            false,
+            [],
+            NamecheapSamples.Contact());
 
         var first = await RegistrarContract.AssertRegisterIsIdempotentAsync(harness.Plugin, context);
 
@@ -30,13 +41,20 @@ public sealed class NamecheapRegistrarContractTests
         harness.Server.CountOf(NamecheapCommands.Create).Should().Be(1);
     }
 
-    /// <summary>Repeating a transfer answers already applied and orders it once; the order is still being worked on.</summary>
+    /// <summary>
+    /// Repeating a transfer answers already applied and orders it once; the order is still being worked on.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task Transfer_IsIdempotent()
     {
         var harness = new NamecheapHarness();
-        var context = new RegistrarTransferContext(NamecheapSamples.Connection(), "moved.com", NamecheapSamples.EppCode, false, NamecheapSamples.Contact());
+        var context = new RegistrarTransferContext(
+            NamecheapSamples.Connection(),
+            "moved.com",
+            NamecheapSamples.EppCode,
+            false,
+            NamecheapSamples.Contact());
 
         var first = await RegistrarContract.AssertTransferIsIdempotentAsync(harness.Plugin, context);
 
@@ -51,7 +69,11 @@ public sealed class NamecheapRegistrarContractTests
     {
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName, FakeNamecheapServer.Today.AddYears(1));
-        var context = new RegistrarRenewContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), 1, HeldExpiry);
+        var context = new RegistrarRenewContext(
+            NamecheapSamples.Connection(),
+            NamecheapSamples.Domain(),
+            1,
+            HeldExpiry);
 
         var first = await RegistrarContract.AssertRenewIsIdempotentAsync(harness.Plugin, context);
 
@@ -67,7 +89,9 @@ public sealed class NamecheapRegistrarContractTests
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName).Locked = true;
 
-        await RegistrarContract.AssertInitiateOutgoingTransferIsIdempotentAsync(harness.Plugin, NamecheapSamples.DomainContext());
+        await RegistrarContract.AssertInitiateOutgoingTransferIsIdempotentAsync(
+            harness.Plugin,
+            NamecheapSamples.DomainContext());
 
         harness.Server.Domains.Single().Locked.Should().BeFalse();
         harness.Server.CountOf(NamecheapCommands.SetRegistrarLock).Should().Be(1);
@@ -80,7 +104,10 @@ public sealed class NamecheapRegistrarContractTests
     {
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName);
-        var context = new RegistrarNameserversContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), ["ns1.example.net", "ns2.example.net"]);
+        var context = new RegistrarNameserversContext(
+            NamecheapSamples.Connection(),
+            NamecheapSamples.Domain(),
+            ["ns1.example.net", "ns2.example.net"]);
 
         await RegistrarContract.AssertSetNameserversIsIdempotentAsync(harness.Plugin, context);
 
@@ -122,7 +149,10 @@ public sealed class NamecheapRegistrarContractTests
     {
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName);
-        var context = new RegistrarContactContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), NamecheapSamples.Contact());
+        var context = new RegistrarContactContext(
+            NamecheapSamples.Connection(),
+            NamecheapSamples.Domain(),
+            NamecheapSamples.Contact());
 
         await RegistrarContract.AssertSetContactIsIdempotentAsync(harness.Plugin, context);
 
@@ -136,7 +166,10 @@ public sealed class NamecheapRegistrarContractTests
     {
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName);
-        var context = new RegistrarDnsRecordContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), NamecheapSamples.ARecord());
+        var context = new RegistrarDnsRecordContext(
+            NamecheapSamples.Connection(),
+            NamecheapSamples.Domain(),
+            NamecheapSamples.ARecord());
 
         await RegistrarContract.AssertAddDnsRecordIsIdempotentAsync(harness.Plugin, context);
 
@@ -149,9 +182,13 @@ public sealed class NamecheapRegistrarContractTests
     public async Task UpdateDnsRecord_IsIdempotent()
     {
         var harness = new NamecheapHarness();
-        harness.Server.AddDomain(NamecheapSamples.DomainName).Hosts.Add(new NamecheapDnsHost("1", "www", "A", "192.0.2.10", 300, null));
+        harness.Server.AddDomain(NamecheapSamples.DomainName).Hosts.Add(
+            new NamecheapDnsHost("1", "www", "A", "192.0.2.10", 300, null));
         var context = new RegistrarDnsRecordUpdateContext(
-            NamecheapSamples.Connection(), NamecheapSamples.Domain(), NamecheapSamples.ARecord(), NamecheapSamples.ARecord(value: "192.0.2.20"));
+            NamecheapSamples.Connection(),
+            NamecheapSamples.Domain(),
+            NamecheapSamples.ARecord(),
+            NamecheapSamples.ARecord(value: "192.0.2.20"));
 
         await RegistrarContract.AssertUpdateDnsRecordIsIdempotentAsync(harness.Plugin, context);
 
@@ -164,8 +201,12 @@ public sealed class NamecheapRegistrarContractTests
     public async Task DeleteDnsRecord_IsIdempotent()
     {
         var harness = new NamecheapHarness();
-        harness.Server.AddDomain(NamecheapSamples.DomainName).Hosts.Add(new NamecheapDnsHost("1", "www", "A", "192.0.2.10", 300, null));
-        var context = new RegistrarDnsRecordRemovalContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), NamecheapSamples.ARecord());
+        harness.Server.AddDomain(NamecheapSamples.DomainName).Hosts.Add(
+            new NamecheapDnsHost("1", "www", "A", "192.0.2.10", 300, null)));
+        var context = new RegistrarDnsRecordRemovalContext(
+            NamecheapSamples.Connection(),
+            NamecheapSamples.Domain(),
+            NamecheapSamples.ARecord());
 
         await RegistrarContract.AssertDeleteDnsRecordIsIdempotentAsync(harness.Plugin, context);
 
@@ -179,7 +220,8 @@ public sealed class NamecheapRegistrarContractTests
     public async Task SetEmailForwarding_IsIdempotent()
     {
         var harness = new NamecheapHarness();
-        harness.Server.AddDomain(NamecheapSamples.DomainName).Forwards.Add(new NamecheapEmailForward("info", "inbox@example.test"));
+        harness.Server.AddDomain(NamecheapSamples.DomainName).Forwards.Add(
+            new NamecheapEmailForward("info", "inbox@example.test")));
 
         await RegistrarContract.AssertSetEmailForwardingIsIdempotentAsync(harness.Plugin, NamecheapSamples.Flag(false));
 
@@ -195,7 +237,9 @@ public sealed class NamecheapRegistrarContractTests
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName);
         var context = new RegistrarEmailForwardingRuleContext(
-            NamecheapSamples.Connection(), NamecheapSamples.Domain(), new RegistrarEmailForwardingRule("info", "inbox@example.test"));
+            NamecheapSamples.Connection(), NamecheapSamples.Domain(), new RegistrarEmailForwardingRule(
+                "info",
+                "inbox@example.test"));
 
         await RegistrarContract.AssertAddEmailForwardingRuleIsIdempotentAsync(harness.Plugin, context);
 
@@ -208,9 +252,12 @@ public sealed class NamecheapRegistrarContractTests
     public async Task UpdateEmailForwardingRule_IsIdempotent()
     {
         var harness = new NamecheapHarness();
-        harness.Server.AddDomain(NamecheapSamples.DomainName).Forwards.Add(new NamecheapEmailForward("info", "old@example.test"));
+        harness.Server.AddDomain(NamecheapSamples.DomainName).Forwards.Add(
+            new NamecheapEmailForward("info", "old@example.test")));
         var context = new RegistrarEmailForwardingRuleContext(
-            NamecheapSamples.Connection(), NamecheapSamples.Domain(), new RegistrarEmailForwardingRule("info", "new@example.test"));
+            NamecheapSamples.Connection(), NamecheapSamples.Domain(), new RegistrarEmailForwardingRule(
+                "info",
+                "new@example.test"));
 
         await RegistrarContract.AssertUpdateEmailForwardingRuleIsIdempotentAsync(harness.Plugin, context);
 
@@ -223,8 +270,12 @@ public sealed class NamecheapRegistrarContractTests
     public async Task DeleteEmailForwardingRule_IsIdempotent()
     {
         var harness = new NamecheapHarness();
-        harness.Server.AddDomain(NamecheapSamples.DomainName).Forwards.Add(new NamecheapEmailForward("info", "inbox@example.test"));
-        var context = new RegistrarEmailForwardingRemovalContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), "info");
+        harness.Server.AddDomain(NamecheapSamples.DomainName).Forwards.Add(
+            new NamecheapEmailForward("info", "inbox@example.test")));
+        var context = new RegistrarEmailForwardingRemovalContext(
+            NamecheapSamples.Connection(),
+            NamecheapSamples.Domain(),
+            "info");
 
         await RegistrarContract.AssertDeleteEmailForwardingRuleIsIdempotentAsync(harness.Plugin, context);
 
@@ -267,14 +318,18 @@ public sealed class NamecheapRegistrarContractTests
             harness.Plugin, new RegistrarWhoisContext(NamecheapSamples.Connection(), NamecheapSamples.DomainName));
     }
 
-    /// <summary>A domain the account does not hold is answered as not found by every operation that can say so.</summary>
+    /// <summary>
+    /// A domain the account does not hold is answered as not found by every operation that can say so.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task UnknownDomain_IsNotFound()
     {
         var harness = new NamecheapHarness();
 
-        await RegistrarContract.AssertUnknownDomainIsNotFoundAsync(harness.Plugin, NamecheapSamples.DomainContext("unknown.example"));
+        await RegistrarContract.AssertUnknownDomainIsNotFoundAsync(
+            harness.Plugin,
+            NamecheapSamples.DomainContext("unknown.example"));
     }
 
     /// <summary>The connection test answers instead of throwing, and counts the domains when it connects.</summary>
@@ -293,16 +348,27 @@ public sealed class NamecheapRegistrarContractTests
         result.AccountCount.Should().Be(2);
     }
 
-    /// <summary>The contexts and results the plugin handles print without the key, the account, the code or the contact.</summary>
+    /// <summary>
+    /// The contexts and results the plugin handles print without the key, the account, the code or the contact.
+    /// </summary>
     [Fact]
     public void Printing_HidesTheSecrets()
     {
         var connection = NamecheapSamples.Connection();
-        var transfer = new RegistrarTransferContext(connection, "moved.com", NamecheapSamples.EppCode, false, NamecheapSamples.Contact());
+        var transfer = new RegistrarTransferContext(
+            connection,
+            "moved.com",
+            NamecheapSamples.EppCode,
+            false,
+            NamecheapSamples.Contact());
         var parsed = NamecheapConnection.TryCreate(connection);
 
         RegistrarContract.AssertHidesSecrets(connection, NamecheapSamples.ApiKey, NamecheapSamples.ApiUser);
-        RegistrarContract.AssertHidesSecrets(transfer, NamecheapSamples.EppCode, NamecheapSamples.ContactEmail, NamecheapSamples.ContactFirstName);
+        RegistrarContract.AssertHidesSecrets(
+            transfer,
+            NamecheapSamples.EppCode,
+            NamecheapSamples.ContactEmail,
+            NamecheapSamples.ContactFirstName);
         RegistrarContract.AssertHidesSecrets(parsed!, NamecheapSamples.ApiKey, NamecheapSamples.ApiUser);
     }
 }

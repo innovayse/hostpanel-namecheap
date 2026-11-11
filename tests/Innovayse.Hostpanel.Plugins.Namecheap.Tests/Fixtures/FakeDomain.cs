@@ -37,7 +37,9 @@ public sealed class FakeDomain
     /// <summary>Gets the registrant fields by their Namecheap names, for example <c>FirstName</c>.</summary>
     public Dictionary<string, string> Registrant { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Gets or sets the id of the privacy subscription, or <see langword="null"/> when the domain has none.</summary>
+    /// <summary>
+    /// Gets or sets the id of the privacy subscription, or <see langword="null"/> when the domain has none.
+    /// </summary>
     public string? PrivacyId { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the privacy subscription is on.</summary>

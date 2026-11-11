@@ -7,8 +7,10 @@ using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Application;
 
 /// <summary>
-/// The e-mail forwarding operations. Namecheap has no switch for forwarding: it is on whenever rules exist, and it works
-/// only for a domain on Namecheap's own nameservers. Like the zone, the rules are replaced as a whole, so a change reads
+/// The e-mail forwarding operations. Namecheap has no switch for forwarding: it is on whenever rules exist, and it
+/// works
+/// only for a domain on Namecheap's own nameservers. Like the zone, the rules are replaced as a whole, so a change
+/// reads
 /// the rules, edits the list in memory and writes it back.
 /// </summary>
 internal sealed class NamecheapEmailForwardingOperations
@@ -24,13 +26,16 @@ internal sealed class NamecheapEmailForwardingOperations
     }
 
     /// <summary>
-    /// Switches forwarding. Switching off removes every rule. Switching on needs no call, so it is answered from what the
+    /// Switches forwarding. Switching off removes every rule. Switching on needs no call, so it is answered from what
+    /// the
     /// account shows: forwarding is available when the domain uses Namecheap's nameservers, and refused otherwise.
     /// </summary>
     /// <param name="context">The account, the domain and the wanted state.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The outcome.</returns>
-    public Task<OperationResult<RegistrarRefusalReason>> SetEmailForwardingAsync(RegistrarFlagContext context, CancellationToken ct)
+    public Task<OperationResult<RegistrarRefusalReason>> SetEmailForwardingAsync(
+        RegistrarFlagContext context,
+        CancellationToken ct)
     {
         if (!context.Enabled)
         {
@@ -73,7 +78,9 @@ internal sealed class NamecheapEmailForwardingOperations
     /// <param name="context">The account, the domain and the rule.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The outcome.</returns>
-    public Task<OperationResult<RegistrarRefusalReason>> AddEmailForwardingRuleAsync(RegistrarEmailForwardingRuleContext context, CancellationToken ct)
+    public Task<OperationResult<RegistrarRefusalReason>> AddEmailForwardingRuleAsync(
+        RegistrarEmailForwardingRuleContext context,
+        CancellationToken ct)
     {
         return ModifyAsync(
             context.Connection,
@@ -86,7 +93,9 @@ internal sealed class NamecheapEmailForwardingOperations
                     return OperationResult<RegistrarRefusalReason>.AlreadyDone();
                 }
 
-                var wanted = new NamecheapEmailForward(NamecheapEmailForward.MailboxOf(context.Rule.Source), context.Rule.Destination.Trim());
+                var wanted = new NamecheapEmailForward(
+                    NamecheapEmailForward.MailboxOf(context.Rule.Source),
+                    context.Rule.Destination.Trim());
                 if (index >= 0)
                 {
                     rules[index] = wanted;
@@ -105,7 +114,9 @@ internal sealed class NamecheapEmailForwardingOperations
     /// <param name="context">The account, the domain and the rule with its new destination.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The outcome; not found when the domain has no rule for the mailbox.</returns>
-    public Task<OperationResult<RegistrarRefusalReason>> UpdateEmailForwardingRuleAsync(RegistrarEmailForwardingRuleContext context, CancellationToken ct)
+    public Task<OperationResult<RegistrarRefusalReason>> UpdateEmailForwardingRuleAsync(
+        RegistrarEmailForwardingRuleContext context,
+        CancellationToken ct)
     {
         return ModifyAsync(
             context.Connection,
@@ -133,7 +144,9 @@ internal sealed class NamecheapEmailForwardingOperations
     /// <param name="context">The account, the domain and the source of the rule.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The outcome.</returns>
-    public Task<OperationResult<RegistrarRefusalReason>> DeleteEmailForwardingRuleAsync(RegistrarEmailForwardingRemovalContext context, CancellationToken ct)
+    public Task<OperationResult<RegistrarRefusalReason>> DeleteEmailForwardingRuleAsync(
+        RegistrarEmailForwardingRemovalContext context,
+        CancellationToken ct)
     {
         return ModifyAsync(
             context.Connection,
@@ -144,10 +157,14 @@ internal sealed class NamecheapEmailForwardingOperations
             ct);
     }
 
-    /// <summary>Reads the rules, lets a change edit the list, and writes the list back when the change asks for it.</summary>
+    /// <summary>
+    /// Reads the rules, lets a change edit the list, and writes the list back when the change asks for it.
+    /// </summary>
     /// <param name="connection">The account as the host saved it.</param>
     /// <param name="domain">The domain.</param>
-    /// <param name="change">Edits the list in place; answers a result when nothing needs to be written, otherwise <see langword="null"/>.</param>
+    /// <param name="change">
+    /// Edits the list in place; answers a result when nothing needs to be written, otherwise <see langword="null"/>.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The outcome.</returns>
     private Task<OperationResult<RegistrarRefusalReason>> ModifyAsync(

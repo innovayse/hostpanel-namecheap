@@ -40,11 +40,15 @@ public sealed class NamecheapFailuresTests
         NamecheapFailures.IsAuthentication(number).Should().BeTrue();
     }
 
-    /// <summary>The number the list uses for "domain not found" is read as too little balance only for a purchase.</summary>
+    /// <summary>
+    /// The number the list uses for "domain not found" is read as too little balance only for a purchase.
+    /// </summary>
     [Fact]
     public void Classify_ReadsTheAmbiguousNumberByTheKindOfCommand()
     {
         NamecheapFailures.Classify("2019166", NamecheapCommandKind.Query).Should().Be(NamecheapFailure.NotFound);
-        NamecheapFailures.Classify("2019166", NamecheapCommandKind.Purchase).Should().Be(NamecheapFailure.InsufficientFunds);
+        NamecheapFailures.Classify(
+            "2019166",
+            NamecheapCommandKind.Purchase).Should().Be(NamecheapFailure.InsufficientFunds);
     }
 }

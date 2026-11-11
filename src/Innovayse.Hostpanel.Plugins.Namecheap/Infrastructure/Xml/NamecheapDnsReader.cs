@@ -44,7 +44,9 @@ internal static class NamecheapDnsReader
     /// <param name="response">The <c>CommandResponse</c> element.</param>
     /// <param name="command">The command, for the exception.</param>
     /// <returns>The records, with the type spelled as Namecheap spells it.</returns>
-    /// <exception cref="NamecheapUnexpectedReplyException">The answer holds no result, or a record has no readable time to live: the record would be written back wrongly.</exception>
+    /// <exception cref="NamecheapUnexpectedReplyException">
+    /// The answer holds no result, or a record has no readable time to live: the record would be written back wrongly.
+    /// </exception>
     public static IReadOnlyList<NamecheapDnsHost> ReadHosts(XElement? response, string command)
     {
         var result = response.Child(HostsResult) ?? throw new NamecheapUnexpectedReplyException(command);
@@ -62,7 +64,9 @@ internal static class NamecheapDnsReader
     /// <summary>Reads the e-mail forwarding rules of a domain.</summary>
     /// <param name="response">The <c>CommandResponse</c> element.</param>
     /// <param name="command">The command, for the exception.</param>
-    /// <returns>The rules; the text of a rule is its destination and its <c>mailbox</c> attribute the local part.</returns>
+    /// <returns>
+    /// The rules; the text of a rule is its destination and its <c>mailbox</c> attribute the local part.
+    /// </returns>
     /// <exception cref="NamecheapUnexpectedReplyException">The answer holds no result.</exception>
     public static IReadOnlyList<NamecheapEmailForward> ReadForwards(XElement? response, string command)
     {
