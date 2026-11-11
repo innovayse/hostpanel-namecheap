@@ -1,0 +1,101 @@
+{
+  "manifestVersion": 2,
+  "id": "namecheap",
+  "name": "Namecheap",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Domain registrar through the Namecheap API: availability, registration, transfer in, renewal, lock, privacy, contacts, nameservers, DNS records, email forwarding, WHOIS and the price list.",
+  "type": "Registrar",
+  "category": "Domains / Registrars",
+  "color": "#ff5100",
+  "tags": ["domains", "registrar", "namecheap", "dns", "whois"],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.Namecheap.Application.NamecheapRegistrarPlugin",
+  "sdkVersion": "1.0",
+  "license": "AGPL-3.0",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-namecheap#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-namecheap/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Domain Registrars",
+  "capabilities": ["registrarOperations", "registrarEmailForwarding", "registrarDnsManagement", "registrarWhois"],
+  "settings": [
+    {
+      "key": "api_username",
+      "label": "setting.apiUsername",
+      "type": "text",
+      "required": true,
+      "description": "setting.apiUsername.help"
+    },
+    {
+      "key": "api_key",
+      "label": "setting.apiKey",
+      "type": "secret",
+      "required": true,
+      "description": "setting.apiKey.help"
+    },
+    {
+      "key": "client_ip",
+      "label": "setting.clientIp",
+      "type": "text",
+      "required": true,
+      "description": "setting.clientIp.help",
+      "placeholder": "203.0.113.10"
+    },
+    {
+      "key": "api_url",
+      "label": "setting.apiUrl",
+      "type": "url",
+      "required": false,
+      "description": "setting.apiUrl.help",
+      "placeholder": "https://api.namecheap.com/xml.response"
+    },
+    {
+      "key": "test_mode",
+      "label": "setting.testMode",
+      "type": "boolean",
+      "required": false,
+      "description": "setting.testMode.help",
+      "default": "false"
+    }
+  ],
+  "locales": {
+    "en": {
+      "setting.apiUsername": "API username",
+      "setting.apiUsername.help": "The API user name of the Namecheap account, from the API access page of the account.",
+      "setting.apiKey": "API key",
+      "setting.apiKey.help": "The API key of the Namecheap account. It is stored encrypted and never shown again.",
+      "setting.clientIp": "Allow-listed IP address",
+      "setting.clientIp.help": "The IPv4 address of this server, as it is allow-listed for the API in the Namecheap account. Namecheap refuses calls from any other address.",
+      "setting.apiUrl": "API address",
+      "setting.apiUrl.help": "Leave empty for the live API. Only an https address is accepted. In test mode the sandbox API is used and the live API is never called.",
+      "setting.testMode": "Test mode",
+      "setting.testMode.help": "Use the Namecheap sandbox. The sandbox registers no real domain and spends no money."
+    },
+    "ru": {
+      "setting.apiUsername": "Имя пользователя API",
+      "setting.apiUsername.help": "Имя пользователя API аккаунта Namecheap, указано на странице доступа к API в аккаунте.",
+      "setting.apiKey": "Ключ API",
+      "setting.apiKey.help": "Ключ API аккаунта Namecheap. Хранится в зашифрованном виде и больше не показывается.",
+      "setting.clientIp": "Разрешённый IP-адрес",
+      "setting.clientIp.help": "IPv4-адрес этого сервера, внесённый в список разрешённых адресов API в аккаунте Namecheap. С любого другого адреса Namecheap отклоняет запросы.",
+      "setting.apiUrl": "Адрес API",
+      "setting.apiUrl.help": "Оставьте пустым для рабочего API. Принимается только адрес https. В тестовом режиме используется песочница, рабочий API не вызывается никогда.",
+      "setting.testMode": "Тестовый режим",
+      "setting.testMode.help": "Использовать песочницу Namecheap. Песочница не регистрирует настоящие домены и не тратит деньги."
+    },
+    "hy": {
+      "setting.apiUsername": "API-ի օգտանուն",
+      "setting.apiUsername.help": "Namecheap հաշվի API օգտանունը, որը նշված է հաշվի API հասանելիության էջում։",
+      "setting.apiKey": "API բանալի",
+      "setting.apiKey.help": "Namecheap հաշվի API բանալին։ Պահվում է գաղտնագրված և այլևս չի ցուցադրվում։",
+      "setting.clientIp": "Թույլատրված IP հասցե",
+      "setting.clientIp.help": "Այս սերվերի IPv4 հասցեն, որը ավելացված է Namecheap հաշվի API-ի թույլատրված հասցեների ցանկում։ Namecheap-ը մերժում է հարցումները ցանկացած այլ հասցեից։",
+      "setting.apiUrl": "API հասցե",
+      "setting.apiUrl.help": "Թողեք դատարկ իրական API-ի համար։ Ընդունվում է միայն https հասցե։ Թեստային ռեժիմում օգտագործվում է sandbox-ը, իրական API-ն երբեք չի կանչվում։",
+      "setting.testMode": "Թեստային ռեժիմ",
+      "setting.testMode.help": "Օգտագործել Namecheap-ի sandbox-ը։ Sandbox-ը իրական դոմեններ չի գրանցում և գումար չի ծախսում։"
+    }
+  }
+}

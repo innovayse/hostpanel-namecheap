@@ -1,0 +1,399 @@
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Registrar;
+using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
+using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
+using Innovayse.Hostpanel.Plugins.Namecheap.Tests.Fixtures;
+
+namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Application;
+
+/// <summary>
+/// The operations that spend money: a purchase is reported as done only when Namecheap confirmed it, a refusal says why
+/// without repeating Namecheap's sentence, and an answer that does not settle what happened is an exception the host retries.
+/// </summary>
+public sealed class NamecheapPurchaseTests
+{
+    /// <summary>Builds a registration context for a name.</summary>
+    /// <param name="name">The domain name.</param>
+    /// <param name="contact">The contact.</param>
+    /// <returns>The context.</returns>
+    private static RegistrarRegisterContext Register(string name, RegistrarContact? contact = null)
+    {
+        return new RegistrarRegisterContext(NamecheapSamples.Connection(), name, 2, true, false, ["ns1.example.net", "ns2.example.net"], contact ?? NamecheapSamples.Contact());
+    }
+
+    /// <summary>A registration sends the name, the period, the privacy options, the nameservers and the contact for all four roles.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_SendsTheOrder_AndReadsTheExpiryOfTheNewDomain()
+    {
+        var harness = new NamecheapHarness();
+
+        var result = await harness.Plugin.RegisterAsync(Register("fresh.com"), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        result.Value!.ExpiresAt.Should().Be(new DateTimeOffset(FakeNamecheapServer.Today.AddYears(2)));
+        result.Value.RequiresPolling.Should().BeFalse();
+        var form = harness.Server.Requests.Single(request => request.Command == NamecheapCommands.Create).Form;
+        form[NamecheapFields.DomainName].Should().Be("fresh.com");
+        form[NamecheapFields.Years].Should().Be("2");
+        form[NamecheapFields.AddFreeWhoisguard].Should().Be("yes");
+        form[NamecheapFields.Nameservers].Should().Be("ns1.example.net,ns2.example.net");
+        foreach (var role in new[] { "Registrant", "Tech", "Admin", "AuxBilling" })
+        {
+            form[role + "FirstName"].Should().Be(NamecheapSamples.ContactFirstName);
+            form[role + "EmailAddress"].Should().Be(NamecheapSamples.ContactEmail);
+            form[role + "Country"].Should().Be("US");
+        }
+    }
+
+    /// <summary>A name that is registered elsewhere is refused as unavailable, with no sentence of Namecheap in the result.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_OfATakenName_IsRefusedAsUnavailable()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.TakenElsewhere.Add("taken.com");
+
+        var result = await harness.Plugin.RegisterAsync(Register("taken.com"), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(RegistrarRefusalReason.DomainUnavailable);
+        result.ToString().Should().NotContain(FakeNamecheapServer.ErrorSentence);
+    }
+
+    /// <summary>
+    /// A registration whose answer was lost goes through at Namecheap, and its retry is refused as unavailable because the
+    /// account holds the name. When the list did not show the name before the order, that refusal is checked against the
+    /// account again, so the order counts as placed.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_RefusedAsUnavailableButHeldByTheAccountNow_IsAlreadyApplied()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.TakenElsewhere.Add("held.com");
+        harness.Server.HoldAfterRefusal = "held.com";
+
+        var result = await harness.Plugin.RegisterAsync(Register("held.com"), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.AlreadyApplied);
+        harness.Server.CountOf(NamecheapCommands.Create).Should().Be(1);
+    }
+
+    /// <summary>A name the account already holds is found before it is ordered, so it is not ordered at all.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_OfAHeldName_IsAlreadyApplied_AndNotOrdered()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.AddDomain("held.com");
+
+        var result = await harness.Plugin.RegisterAsync(Register("held.com"), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.AlreadyApplied);
+        harness.Server.CountOf(NamecheapCommands.Create).Should().Be(0);
+    }
+
+    /// <summary>Too little balance is its own reason, and the account is not consulted for it.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_WithTooLittleBalance_IsRefusedAsInsufficientFunds()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.FailWith(NamecheapCommands.Create, "2019166");
+
+        var result = await harness.Plugin.RegisterAsync(Register("fresh.com"), CancellationToken.None);
+
+        result.Reason.Should().Be(RegistrarRefusalReason.InsufficientFunds);
+        harness.Server.CountOf(NamecheapCommands.GetList).Should().Be(1, "only the check before the order asked the account");
+    }
+
+    /// <summary>A top level domain Namecheap does not sell through its API is refused with its own reason.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_OfAnUnsupportedTld_IsRefusedAsTldNotSupported()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.FailWith(NamecheapCommands.Create, "2030280");
+
+        var result = await harness.Plugin.RegisterAsync(Register("fresh.example"), CancellationToken.None);
+
+        result.Reason.Should().Be(RegistrarRefusalReason.TldNotSupported);
+    }
+
+    /// <summary>A contact that lacks a detail is refused before anything is ordered, and its details are not logged.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_WithAnIncompleteContact_IsRefusedBeforeAnythingIsSent()
+    {
+        var harness = new NamecheapHarness();
+        var contact = NamecheapSamples.Contact() with { Phone = " " };
+
+        var result = await harness.Plugin.RegisterAsync(Register("fresh.com", contact), CancellationToken.None);
+
+        result.Reason.Should().Be(RegistrarRefusalReason.ContactInvalid);
+        harness.Server.Requests.Should().BeEmpty();
+        harness.LoggedText.Should().NotContain(NamecheapSamples.ContactEmail);
+    }
+
+    /// <summary>A period Namecheap does not sell is refused before anything is sent.</summary>
+    /// <param name="years">The period.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(11)]
+    public async Task Register_WithAnInvalidPeriod_IsRefusedBeforeAnythingIsSent(int years)
+    {
+        var harness = new NamecheapHarness();
+        var context = Register("fresh.com") with { Years = years };
+
+        var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        harness.Server.Requests.Should().BeEmpty();
+    }
+
+    /// <summary>An OK envelope that does not say the domain was registered settles nothing: the host is told to retry.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_WithAnUnconfirmedAnswer_Throws()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.LeaveRegistrationUnconfirmed = true;
+
+        var act = () => harness.Plugin.RegisterAsync(Register("fresh.com"), CancellationToken.None);
+
+        await act.Should().ThrowAsync<NamecheapUnexpectedReplyException>();
+    }
+
+    /// <summary>A request that fails is an unknown outcome, so it throws and the host retries.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_WhenNamecheapIsDown_Throws()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.Down = true;
+
+        var act = () => harness.Plugin.RegisterAsync(Register("fresh.com"), CancellationToken.None);
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+    }
+
+    /// <summary>An answer that is not XML is an unknown outcome, and its text is not repeated.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_WithAnAnswerThatIsNotXml_Throws()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.RawReply = "<html>Bad gateway for secret-customer.example</html";
+
+        var act = () => harness.Plugin.RegisterAsync(Register("fresh.com"), CancellationToken.None);
+
+        (await act.Should().ThrowAsync<NamecheapUnexpectedReplyException>()).Which.Message.Should().NotContain("secret-customer.example");
+    }
+
+    /// <summary>An error status is an unknown outcome.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_WithAnErrorStatus_Throws()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.Status = System.Net.HttpStatusCode.BadGateway;
+
+        var act = () => harness.Plugin.RegisterAsync(Register("fresh.com"), CancellationToken.None);
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+    }
+
+    /// <summary>A premium name is reported as not available, because an order for it needs its price.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Availability_OfAPremiumName_IsNotAvailable()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.PremiumNames.Add("premium.com");
+
+        var result = await harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(NamecheapSamples.Connection(), "premium.com"), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        result.Value!.IsAvailable.Should().BeFalse();
+    }
+
+    /// <summary>A free name is available, a held name and a name taken elsewhere are not.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Availability_ReportsFreeHeldAndTakenNames()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.AddDomain("held.com");
+        harness.Server.TakenElsewhere.Add("taken.com");
+
+        var free = await harness.Plugin.CheckAvailabilityAsync(new RegistrarAvailabilityContext(NamecheapSamples.Connection(), "free.com"), CancellationToken.None);
+        var held = await harness.Plugin.CheckAvailabilityAsync(new RegistrarAvailabilityContext(NamecheapSamples.Connection(), "held.com"), CancellationToken.None);
+        var taken = await harness.Plugin.CheckAvailabilityAsync(new RegistrarAvailabilityContext(NamecheapSamples.Connection(), "taken.com"), CancellationToken.None);
+
+        free.Value!.IsAvailable.Should().BeTrue();
+        held.Value!.IsAvailable.Should().BeFalse();
+        taken.Value!.IsAvailable.Should().BeFalse();
+    }
+
+    /// <summary>A transfer sends the authorization code as it is when it is letters and digits, and for one year.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Transfer_SendsAPlainCodeAsItIs()
+    {
+        var harness = new NamecheapHarness();
+        var context = new RegistrarTransferContext(NamecheapSamples.Connection(), "moved.com", NamecheapSamples.EppCode, true, NamecheapSamples.Contact());
+
+        await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        var form = harness.Server.Requests.Single(request => request.Command == NamecheapCommands.TransferCreate).Form;
+        form[NamecheapFields.EppCode].Should().Be(NamecheapSamples.EppCode);
+        form[NamecheapFields.Years].Should().Be("1");
+        form[NamecheapFields.AddFreeWhoisguard].Should().Be("yes");
+    }
+
+    /// <summary>A code with special characters is sent base64 encoded behind the prefix Namecheap asks for.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Transfer_SendsACodeWithSpecialCharactersBase64Encoded()
+    {
+        var harness = new NamecheapHarness();
+        var context = new RegistrarTransferContext(NamecheapSamples.Connection(), "moved.com", "r6790l&89k$68>", false, NamecheapSamples.Contact());
+
+        await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        harness.Server.Requests.Single(request => request.Command == NamecheapCommands.TransferCreate)
+            .Form[NamecheapFields.EppCode].Should().Be("base64:cjY3OTBsJjg5ayQ2OD4=");
+    }
+
+    /// <summary>A transfer without a code is refused before anything is sent.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Transfer_WithoutACode_IsRefusedAsEppCodeInvalid()
+    {
+        var harness = new NamecheapHarness();
+        var context = new RegistrarTransferContext(NamecheapSamples.Connection(), "moved.com", " ", false, NamecheapSamples.Contact());
+
+        var result = await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        result.Reason.Should().Be(RegistrarRefusalReason.EppCodeInvalid);
+        harness.Server.Requests.Should().BeEmpty();
+    }
+
+    /// <summary>A domain the account already holds is the earlier transfer: it is not ordered again.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Transfer_OfAHeldDomain_IsAlreadyApplied_AndNotOrderedAgain()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.AddDomain("moved.com");
+        var context = new RegistrarTransferContext(NamecheapSamples.Connection(), "moved.com", NamecheapSamples.EppCode, false, NamecheapSamples.Contact());
+
+        var result = await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.AlreadyApplied);
+        result.Value!.RequiresPolling.Should().BeFalse();
+        harness.Server.CountOf(NamecheapCommands.TransferCreate).Should().Be(0);
+    }
+
+    /// <summary>A transfer Namecheap refuses is a refusal with a reason.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Transfer_RefusedByNamecheap_IsARefusal()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.FailWith(NamecheapCommands.TransferCreate, "2528166");
+        var context = new RegistrarTransferContext(NamecheapSamples.Connection(), "moved.com", NamecheapSamples.EppCode, false, NamecheapSamples.Contact());
+
+        var result = await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(RegistrarRefusalReason.Other);
+    }
+
+    /// <summary>A domain whose expiry is already at or past the held expiry plus the years is not renewed again.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Renew_OfADomainAlreadyRenewed_IsAlreadyApplied_AndNotSent()
+    {
+        var harness = new NamecheapHarness();
+        var held = new DateTimeOffset(FakeNamecheapServer.Today.AddYears(1));
+        harness.Server.AddDomain(NamecheapSamples.DomainName, FakeNamecheapServer.Today.AddYears(3));
+        var context = new RegistrarRenewContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), 2, held);
+
+        var result = await harness.Plugin.RenewAsync(context, CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.AlreadyApplied);
+        harness.Server.CountOf(NamecheapCommands.Renew).Should().Be(0);
+    }
+
+    /// <summary>A renewal with no expiry from the host renews and answers the expiry Namecheap reports.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Renew_WithoutAHeldExpiry_RenewsAndAnswersTheNewExpiry()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.AddDomain(NamecheapSamples.DomainName, FakeNamecheapServer.Today.AddYears(1));
+        var context = new RegistrarRenewContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), 1, null);
+
+        var result = await harness.Plugin.RenewAsync(context, CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        result.Value!.ExpiresAt.Should().Be(new DateTimeOffset(FakeNamecheapServer.Today.AddYears(2)));
+        harness.Server.Requests.Single(request => request.Command == NamecheapCommands.Renew).Form[NamecheapFields.Years].Should().Be("1");
+    }
+
+    /// <summary>A refused renewal is never turned into a success because the account holds the domain.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Renew_RefusedByNamecheap_IsARefusal_EvenForAHeldDomain()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.AddDomain(NamecheapSamples.DomainName);
+        harness.Server.FailWith(NamecheapCommands.Renew, "2020166");
+        var context = new RegistrarRenewContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), 1, null);
+
+        var result = await harness.Plugin.RenewAsync(context, CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+    }
+
+    /// <summary>When the host holds an expiry but Namecheap reports none, a repeat cannot be told from a first call, so the call throws.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Renew_WhenNamecheapReportsNoExpiry_Throws()
+    {
+        var harness = new NamecheapHarness();
+        var context = new RegistrarRenewContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), 1, FakeNamecheapServer.Today);
+        harness.Server.RawReply = """
+            <?xml version="1.0"?><ApiResponse Status="OK"><CommandResponse><DomainGetListResult><Domain ID="1" Name="example.com" IsLocked="false" IsOurDNS="true" /></DomainGetListResult><Paging><TotalItems>1</TotalItems></Paging></CommandResponse></ApiResponse>
+            """;
+
+        var act = () => harness.Plugin.RenewAsync(context, CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        harness.Server.CountOf(NamecheapCommands.Renew).Should().Be(0);
+    }
+
+    /// <summary>A transfer that is still in progress keeps the host polling; a cancelled one is refused; a held domain is active.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CheckDomainActive_FollowsTheTransfer()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.AddTransfer("pending.com", "INPROGRESS");
+        harness.Server.AddTransfer("failed.com", "CANCELLED");
+        harness.Server.AddDomain("done.com");
+
+        var pending = await harness.Plugin.CheckDomainActiveAsync(NamecheapSamples.DomainContext("pending.com"), CancellationToken.None);
+        var failed = await harness.Plugin.CheckDomainActiveAsync(NamecheapSamples.DomainContext("failed.com"), CancellationToken.None);
+        var done = await harness.Plugin.CheckDomainActiveAsync(NamecheapSamples.DomainContext("done.com"), CancellationToken.None);
+
+        pending.Value!.RequiresPolling.Should().BeTrue();
+        failed.Reason.Should().Be(RegistrarRefusalReason.TransferNotAllowed);
+        done.Value!.RequiresPolling.Should().BeFalse();
+        done.Value.ExpiresAt.Should().NotBeNull();
+    }
+}
