@@ -93,16 +93,16 @@ internal sealed class NamecheapEmailForwardingOperations
                     return OperationResult<RegistrarRefusalReason>.AlreadyDone();
                 }
 
-                var wanted = new NamecheapEmailForward(
-                    NamecheapEmailForward.MailboxOf(context.Rule.Source),
-                    context.Rule.Destination.Trim());
+                var destination = context.Rule.Destination.Trim();
                 if (index >= 0)
                 {
-                    rules[index] = wanted;
+                    // The mailbox keeps the spelling Namecheap already has; only its destination changes.
+                    rules[index] = rules[index] with { ForwardTo = destination };
                 }
                 else
                 {
-                    rules.Add(wanted);
+                    var mailbox = NamecheapEmailForward.MailboxOf(context.Rule.Source);
+                    rules.Add(new NamecheapEmailForward(mailbox, destination));
                 }
 
                 return null;
