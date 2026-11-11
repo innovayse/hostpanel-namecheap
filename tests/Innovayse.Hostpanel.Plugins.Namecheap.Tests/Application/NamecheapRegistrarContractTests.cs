@@ -202,7 +202,7 @@ public sealed class NamecheapRegistrarContractTests
     {
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName).Hosts.Add(
-            new NamecheapDnsHost("1", "www", "A", "192.0.2.10", 300, null)));
+            new NamecheapDnsHost("1", "www", "A", "192.0.2.10", 300, null));
         var context = new RegistrarDnsRecordRemovalContext(
             NamecheapSamples.Connection(),
             NamecheapSamples.Domain(),
@@ -221,7 +221,7 @@ public sealed class NamecheapRegistrarContractTests
     {
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName).Forwards.Add(
-            new NamecheapEmailForward("info", "inbox@example.test")));
+            new NamecheapEmailForward("info", "inbox@example.test"));
 
         await RegistrarContract.AssertSetEmailForwardingIsIdempotentAsync(harness.Plugin, NamecheapSamples.Flag(false));
 
@@ -253,7 +253,7 @@ public sealed class NamecheapRegistrarContractTests
     {
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName).Forwards.Add(
-            new NamecheapEmailForward("info", "old@example.test")));
+            new NamecheapEmailForward("info", "old@example.test"));
         var context = new RegistrarEmailForwardingRuleContext(
             NamecheapSamples.Connection(), NamecheapSamples.Domain(), new RegistrarEmailForwardingRule(
                 "info",
@@ -271,7 +271,7 @@ public sealed class NamecheapRegistrarContractTests
     {
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName).Forwards.Add(
-            new NamecheapEmailForward("info", "inbox@example.test")));
+            new NamecheapEmailForward("info", "inbox@example.test"));
         var context = new RegistrarEmailForwardingRemovalContext(
             NamecheapSamples.Connection(),
             NamecheapSamples.Domain(),
