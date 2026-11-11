@@ -1,6 +1,6 @@
-namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests;
+namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Fixtures;
 
-/// <summary>No-op <see cref="IDisposable"/> returned by <see cref="CapturingLogger.BeginScope{TState}"/>.</summary>
+/// <summary>No-op <see cref="IDisposable"/> returned by <see cref="CapturingLogger{T}.BeginScope{TState}"/>.</summary>
 internal sealed class NullScope : IDisposable
 {
     /// <summary>Gets the shared singleton instance.</summary>

@@ -4,11 +4,12 @@
 #
 # Usage: scripts/package.sh <output-dir>
 #
-# The folder holds exactly six things: the plugin assembly, plugin.json, CHANGELOG.md, assets/icon.svg (the icon
-# plugin.json names), the licence and screenshots/ (the images the marketplace shows, read from the package). Never copy the build output wholesale. That folder also holds Hostpanel.Sdk.dll
-# and the Microsoft.Extensions.* assemblies; the host refuses a package that carries an assembly it already provides
-# (PLUGIN_HOST_ASSEMBLY_REFUSED), and a second copy of the SDK would give the process two distinct plugin contracts after
-# which every cast in the host fails.
+# The folder holds exactly seven things: the plugin assembly, plugin.json, CHANGELOG.md, assets/icon.svg (the icon
+# plugin.json names), the licence, the NOTICE (the AGPL asks a derivative to keep the notice of the code it continues)
+# and screenshots/ (the images the marketplace shows, read from the package). Never copy the build output wholesale.
+# That folder also holds Hostpanel.Sdk.dll and the Microsoft.Extensions.* assemblies; the host refuses a package that
+# carries an assembly it already provides (PLUGIN_HOST_ASSEMBLY_REFUSED), and a second copy of the SDK would give the
+# process two distinct plugin contracts after which every cast in the host fails.
 #
 # Run it after `dotnet build src/Innovayse.Hostpanel.Plugins.Namecheap -c Release`. It never signs: the signature is added by
 # the release workflow, which is the only place the private key exists.
@@ -40,6 +41,7 @@ cp -- CHANGELOG.md "$out/"
 mkdir -p -- "$out/assets"
 cp -- assets/icon.svg "$out/assets/"
 cp -- LICENSE "$out/"
+cp -- NOTICE "$out/"
 mkdir -p -- "$out/screenshots"
 cp -- screenshots/*.webp "$out/screenshots/"
 

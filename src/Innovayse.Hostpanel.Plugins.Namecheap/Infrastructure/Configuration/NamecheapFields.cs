@@ -1,7 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
 
 /// <summary>
-/// The names and fixed values of the parameters of the Namecheap API, written only in Infrastructure.
+/// The names and fixed values of the parameters of the Namecheap API, written only in Infrastructure. The names of the
+/// contact details are also the names of the elements of a registrant in an answer.
 /// </summary>
 internal static class NamecheapFields
 {
@@ -107,11 +108,50 @@ internal static class NamecheapFields
     /// <summary>The lock action that unlocks the domain.</summary>
     public const string Unlock = "UNLOCK";
 
-    /// <summary>The list type that holds every entry.</summary>
-    public const string ListAll = "ALL";
+    /// <summary>The transfer list type that holds the transfers that are not finished.</summary>
+    public const string ListInProgress = "INPROGRESS";
 
-    /// <summary>The product type of domains.</summary>
+    /// <summary>The transfer list type that holds the transfers that were cancelled.</summary>
+    public const string ListCancelled = "CANCELLED";
+
+    /// <summary>The product type of domains, as a request names it.</summary>
     public const string DomainProduct = "DOMAIN";
+
+    /// <summary>The first name of a contact: the end of the parameter of a role, the element of a registrant.</summary>
+    public const string ContactFirstName = "FirstName";
+
+    /// <summary>The last name of a contact.</summary>
+    public const string ContactLastName = "LastName";
+
+    /// <summary>The organization of a contact.</summary>
+    public const string ContactOrganization = "OrganizationName";
+
+    /// <summary>The e-mail address of a contact.</summary>
+    public const string ContactEmail = "EmailAddress";
+
+    /// <summary>The phone number of a contact.</summary>
+    public const string ContactPhone = "Phone";
+
+    /// <summary>The first address line of a contact.</summary>
+    public const string ContactAddress1 = "Address1";
+
+    /// <summary>The second address line of a contact.</summary>
+    public const string ContactAddress2 = "Address2";
+
+    /// <summary>The city of a contact.</summary>
+    public const string ContactCity = "City";
+
+    /// <summary>The state or province of a contact.</summary>
+    public const string ContactState = "StateProvince";
+
+    /// <summary>The postal code of a contact.</summary>
+    public const string ContactPostalCode = "PostalCode";
+
+    /// <summary>The country of a contact.</summary>
+    public const string ContactCountry = "Country";
+
+    /// <summary>The mail mode of a zone, which decides whether its mail exchanger records are kept.</summary>
+    public const string EmailType = "EmailType";
 
     /// <summary>The separator of a list of nameservers.</summary>
     public const string NameserverSeparator = ",";

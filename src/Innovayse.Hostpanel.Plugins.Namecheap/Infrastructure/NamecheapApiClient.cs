@@ -15,16 +15,13 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure;
 /// <summary>
 /// The Namecheap XML API over the host's transport. Every call is a form encoded POST on a client from
 /// <see cref="IPanelTransport"/>, so the host's address guard, timeouts and no retry rule apply. A retry is the
-/// plugin's
-/// decision, made through the idempotency its operations promise.
+/// plugin's decision, made through the idempotency its operations promise.
 /// </summary>
 /// <remarks>
 /// Namecheap's examples put the API key in the query string. This client sends the credentials and every parameter in
-/// the
-/// body, so neither the key nor the account name can end up in an address, a proxy log or a client log; only the
-/// command
-/// name is also put in the address, where it is no secret. Logs carry command names and error numbers only: Namecheap's
-/// own sentence and the request address can echo a domain or an account.
+/// the body, so neither the key nor the account name can end up in an address, a proxy log or a client log; only the
+/// command name is also put in the address, where it is no secret. Logs carry command names and error numbers only:
+/// Namecheap's own sentence and the request address can echo a domain or an account.
 /// </remarks>
 internal sealed class NamecheapApiClient : INamecheapApi
 {
@@ -86,7 +83,10 @@ internal sealed class NamecheapApiClient : INamecheapApi
     private const string HostsResult = "DomainDNSSetHostsResult";
 
     /// <summary>The result element of an e-mail forwarding change.</summary>
-    private const string ForwardingResult = "DomainDNSSetEmailForwardingResult";
+    private const string ForwardingResult = "DomainEmailForwardingResult";
+
+    /// <summary>The most bytes of an answer that are read: far above the largest price list.</summary>
+    private const long MaxResponseBytes = 32L * 1024 * 1024;
 
     /// <summary>The host's transport; it hands out a fresh client for each call.</summary>
     private readonly IPanelTransport _transport;
@@ -104,13 +104,22 @@ internal sealed class NamecheapApiClient : INamecheapApi
     }
 
     /// <inheritdoc/>
+    public NamecheapConnection? Resolve(RegistrarConnection connection)
+    {
+        var endpoint = NamecheapEndpoints.Resolve(connection.ApiUrl, connection.TestMode);
+        return endpoint is null ? null : NamecheapConnection.TryCreate(connection, endpoint);
+    }
+
+    /// <inheritdoc/>
     public Task<NamecheapReply<RegistrarAvailability>> CheckAvailabilityAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
         CancellationToken ct)
     {
-        var form = new Dictionary<string, string>(
-            StringComparer.Ordinal) { [NamecheapFields.DomainList] = domain.Full };
+        var form = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [NamecheapFields.DomainList] = domain.Full,
+        };
         return QueryAsync(
             connection,
             NamecheapCommands.Check,
@@ -154,31 +163,36 @@ internal sealed class NamecheapApiClient : INamecheapApi
     }
 
     /// <inheritdoc/>
-    public async Task<NamecheapReply<IReadOnlyList<NamecheapTransferEntry>>> ListTransfersAsync(
+    public async Task<NamecheapReply<NamecheapTransferEntry>> FindTransferAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
+        NamecheapTransferStatus status,
         CancellationToken ct)
     {
-        var found = new List<NamecheapTransferEntry>();
         for (var page = FirstPage; page <= MaxListPages; page++)
         {
             var form = ListForm(domain.Full, page, ListPageSize);
-            form[NamecheapFields.ListType] = NamecheapFields.ListAll;
+            form[NamecheapFields.ListType] = ListTypeOf(status);
             var response = await SendAsync(connection, NamecheapCommands.TransferGetList, form, ct);
             if (RefusalOf(response, NamecheapCommands.TransferGetList) is { } failure)
             {
-                return NamecheapReply<IReadOnlyList<NamecheapTransferEntry>>.Refused(failure);
+                return NamecheapReply<NamecheapTransferEntry>.Refused(failure);
             }
 
             var listing = NamecheapDomainReader.ReadTransfers(
                 response.CommandResponse,
                 NamecheapCommands.TransferGetList);
-            found.AddRange(
-                listing.Items.Where(
-                    entry => string.Equals(entry.DomainName, domain.Full, StringComparison.OrdinalIgnoreCase)));
+
+            // The search term matches parts of names too, so only the exact name is the transfer.
+            if (listing.Items.Any(name => string.Equals(name, domain.Full, StringComparison.OrdinalIgnoreCase)))
+            {
+                return NamecheapReply<NamecheapTransferEntry>.Answered(
+                    new NamecheapTransferEntry(domain.Full, status));
+            }
+
             if (IsLastPage(listing, page, ListPageSize))
             {
-                return NamecheapReply<IReadOnlyList<NamecheapTransferEntry>>.Answered(found);
+                return NamecheapReply<NamecheapTransferEntry>.Answered(null);
             }
         }
 
@@ -191,12 +205,10 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapDomainName domain,
         CancellationToken ct)
     {
-        var form = new Dictionary<string, string>(
-            StringComparer.Ordinal) { [NamecheapFields.DomainName] = domain.Full };
         return QueryAsync(
             connection,
             NamecheapCommands.GetInfo,
-            form,
+            DomainForm(domain),
             response => NamecheapDomainReader.ReadInfo(response, NamecheapCommands.GetInfo),
             ct);
     }
@@ -211,14 +223,10 @@ internal sealed class NamecheapApiClient : INamecheapApi
         RegistrarContact contact,
         CancellationToken ct)
     {
-        var form = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            [NamecheapFields.DomainName] = domain.Full,
-            [NamecheapFields.Years] = years.ToString(CultureInfo.InvariantCulture),
-            [NamecheapFields.AddFreeWhoisguard] = YesNo(whoisPrivacy),
-            [NamecheapFields.WgEnabled] = YesNo(whoisPrivacy),
-        };
-
+        var form = DomainForm(domain);
+        form[NamecheapFields.Years] = years.ToString(CultureInfo.InvariantCulture);
+        form[NamecheapFields.AddFreeWhoisguard] = YesNo(whoisPrivacy);
+        form[NamecheapFields.WgEnabled] = YesNo(whoisPrivacy);
         if (nameservers.Count > 0)
         {
             form[NamecheapFields.Nameservers] = string.Join(NamecheapFields.NameserverSeparator, nameservers);
@@ -243,15 +251,11 @@ internal sealed class NamecheapApiClient : INamecheapApi
         bool whoisPrivacy,
         CancellationToken ct)
     {
-        var form = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            [NamecheapFields.DomainName] = domain.Full,
-            [NamecheapFields.Years] = NamecheapLimits.TransferYears.ToString(CultureInfo.InvariantCulture),
-            [NamecheapFields.EppCode] = NamecheapEppCode.ToWire(eppCode),
-            [NamecheapFields.AddFreeWhoisguard] = YesNo(whoisPrivacy),
-            [NamecheapFields.WgEnable] = YesNo(whoisPrivacy),
-        };
-
+        var form = DomainForm(domain);
+        form[NamecheapFields.Years] = NamecheapLimits.TransferYears.ToString(CultureInfo.InvariantCulture);
+        form[NamecheapFields.EppCode] = NamecheapEppCode.ToWire(eppCode);
+        form[NamecheapFields.AddFreeWhoisguard] = YesNo(whoisPrivacy);
+        form[NamecheapFields.WgEnable] = YesNo(whoisPrivacy);
         return PurchaseAsync(
             connection,
             NamecheapCommands.TransferCreate,
@@ -269,12 +273,8 @@ internal sealed class NamecheapApiClient : INamecheapApi
         int years,
         CancellationToken ct)
     {
-        var form = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            [NamecheapFields.DomainName] = domain.Full,
-            [NamecheapFields.Years] = years.ToString(CultureInfo.InvariantCulture),
-        };
-
+        var form = DomainForm(domain);
+        form[NamecheapFields.Years] = years.ToString(CultureInfo.InvariantCulture);
         return PurchaseAsync(
             connection,
             NamecheapCommands.Renew,
@@ -292,12 +292,8 @@ internal sealed class NamecheapApiClient : INamecheapApi
         bool locked,
         CancellationToken ct)
     {
-        var form = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            [NamecheapFields.DomainName] = domain.Full,
-            [NamecheapFields.LockAction] = locked ? NamecheapFields.Lock : NamecheapFields.Unlock,
-        };
-
+        var form = DomainForm(domain);
+        form[NamecheapFields.LockAction] = locked ? NamecheapFields.Lock : NamecheapFields.Unlock;
         return ChangeAsync(connection, NamecheapCommands.SetRegistrarLock, form, LockResult, SuccessAttribute, ct);
     }
 
@@ -309,22 +305,18 @@ internal sealed class NamecheapApiClient : INamecheapApi
         string? forwardToEmail,
         CancellationToken ct)
     {
-        var form = new Dictionary<string, string>(
-            StringComparer.Ordinal) { [NamecheapFields.WhoisguardId] = privacyId };
+        var form = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [NamecheapFields.WhoisguardId] = privacyId,
+        };
         if (enabled)
         {
             form[NamecheapFields.ForwardedToEmail] = forwardToEmail ?? string.Empty;
         }
 
-        return enabled
-            ? ChangeAsync(connection, NamecheapCommands.PrivacyEnable, form, PrivacyEnableResult, SuccessAttribute, ct)
-            : ChangeAsync(
-                connection,
-                NamecheapCommands.PrivacyDisable,
-                form,
-                PrivacyDisableResult,
-                SuccessAttribute,
-                ct);
+        var command = enabled ? NamecheapCommands.PrivacyEnable : NamecheapCommands.PrivacyDisable;
+        var result = enabled ? PrivacyEnableResult : PrivacyDisableResult;
+        return ChangeAsync(connection, command, form, result, SuccessAttribute, ct);
     }
 
     /// <inheritdoc/>
@@ -333,12 +325,10 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapDomainName domain,
         CancellationToken ct)
     {
-        var form = new Dictionary<string, string>(
-            StringComparer.Ordinal) { [NamecheapFields.DomainName] = domain.Full };
         return QueryAsync(
             connection,
             NamecheapCommands.GetContacts,
-            form,
+            DomainForm(domain),
             response => NamecheapContactReader.ReadRegistrant(response, NamecheapCommands.GetContacts),
             ct);
     }
@@ -350,14 +340,13 @@ internal sealed class NamecheapApiClient : INamecheapApi
         RegistrarContact contact,
         CancellationToken ct)
     {
-        var form = new Dictionary<string, string>(
-            StringComparer.Ordinal) { [NamecheapFields.DomainName] = domain.Full };
+        var form = DomainForm(domain);
         NamecheapContactForm.Add(form, contact);
         return ChangeAsync(connection, NamecheapCommands.SetContacts, form, ContactResult, SuccessAttribute, ct);
     }
 
     /// <inheritdoc/>
-    public Task<NamecheapReply<NamecheapNameserverState>> GetNameserversAsync(
+    public Task<NamecheapReply<IReadOnlyList<string>>> GetNameserversAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
         CancellationToken ct)
@@ -404,7 +393,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
     }
 
     /// <inheritdoc/>
-    public Task<NamecheapReply<IReadOnlyList<NamecheapDnsHost>>> GetHostsAsync(
+    public Task<NamecheapReply<NamecheapDnsZone>> GetHostsAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
         CancellationToken ct)
@@ -421,13 +410,18 @@ internal sealed class NamecheapApiClient : INamecheapApi
     public Task<NamecheapReply> SetHostsAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
-        IReadOnlyList<NamecheapDnsHost> hosts,
+        NamecheapDnsZone zone,
         CancellationToken ct)
     {
         var form = SplitForm(domain);
-        for (var index = 0; index < hosts.Count; index++)
+        if (zone.EmailType is { } mode)
         {
-            var host = hosts[index];
+            form[NamecheapFields.EmailType] = mode;
+        }
+
+        for (var index = 0; index < zone.Hosts.Count; index++)
+        {
+            var host = zone.Hosts[index];
             form[Numbered(NamecheapFields.HostNamePrefix, index)] = host.Name;
             form[Numbered(NamecheapFields.RecordTypePrefix, index)] = host.Type;
             form[Numbered(NamecheapFields.AddressPrefix, index)] = host.Address;
@@ -447,12 +441,10 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapDomainName domain,
         CancellationToken ct)
     {
-        var form = new Dictionary<string, string>(
-            StringComparer.Ordinal) { [NamecheapFields.DomainName] = domain.Full };
         return QueryAsync(
             connection,
             NamecheapCommands.DnsGetEmailForwarding,
-            form,
+            DomainForm(domain),
             response => NamecheapDnsReader.ReadForwards(response, NamecheapCommands.DnsGetEmailForwarding),
             ct);
     }
@@ -464,8 +456,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         IReadOnlyList<NamecheapEmailForward> forwards,
         CancellationToken ct)
     {
-        var form = new Dictionary<string, string>(
-            StringComparer.Ordinal) { [NamecheapFields.DomainName] = domain.Full };
+        var form = DomainForm(domain);
         for (var index = 0; index < forwards.Count; index++)
         {
             form[Numbered(NamecheapFields.MailBoxPrefix, index)] = forwards[index].Mailbox;
@@ -486,8 +477,10 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapConnection connection,
         CancellationToken ct)
     {
-        var form = new Dictionary<string, string>(
-            StringComparer.Ordinal) { [NamecheapFields.ProductType] = NamecheapFields.DomainProduct };
+        var form = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [NamecheapFields.ProductType] = NamecheapFields.DomainProduct,
+        };
         return QueryAsync(
             connection,
             NamecheapCommands.GetPricing,
@@ -535,6 +528,17 @@ internal sealed class NamecheapApiClient : INamecheapApi
         return prefix + (index + 1).ToString(CultureInfo.InvariantCulture);
     }
 
+    /// <summary>Starts the parameters of a command that addresses a domain by its whole name.</summary>
+    /// <param name="domain">The name.</param>
+    /// <returns>The parameters.</returns>
+    private static Dictionary<string, string> DomainForm(NamecheapDomainName domain)
+    {
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [NamecheapFields.DomainName] = domain.Full,
+        };
+    }
+
     /// <summary>Starts the parameters of a command that addresses a domain by its two parts.</summary>
     /// <param name="domain">The name.</param>
     /// <returns>The parameters.</returns>
@@ -559,6 +563,20 @@ internal sealed class NamecheapApiClient : INamecheapApi
             [NamecheapFields.SearchTerm] = searchTerm,
             [NamecheapFields.Page] = page.ToString(CultureInfo.InvariantCulture),
             [NamecheapFields.PageSize] = pageSize.ToString(CultureInfo.InvariantCulture),
+        };
+    }
+
+    /// <summary>Names the kind of transfer list that holds a kind of transfer.</summary>
+    /// <param name="status">The kind of transfer.</param>
+    /// <returns>The list type Namecheap filters its transfer list by.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The kind is not one the plugin asks for.</exception>
+    private static string ListTypeOf(NamecheapTransferStatus status)
+    {
+        return status switch
+        {
+            NamecheapTransferStatus.InProgress => NamecheapFields.ListInProgress,
+            NamecheapTransferStatus.Cancelled => NamecheapFields.ListCancelled,
+            _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Not a kind of transfer list."),
         };
     }
 
@@ -608,8 +626,10 @@ internal sealed class NamecheapApiClient : INamecheapApi
 
         var url = connection.Endpoint + "?" + NamecheapFields.Command + "=" + Uri.EscapeDataString(command);
 
-        // The client is not disposed: the host owns the connection pool behind it.
+        // The client is not disposed: the host owns the connection pool behind it. Its buffer is capped before the
+        // first request, so an answer larger than any this API gives fails the request instead of filling the memory.
         var client = _transport.CreateClient();
+        client.MaxResponseContentBufferSize = MaxResponseBytes;
         using var content = new FormUrlEncodedContent(form);
         using var response = await client.PostAsync(url, content, ct);
         response.EnsureSuccessStatusCode();
@@ -621,20 +641,26 @@ internal sealed class NamecheapApiClient : INamecheapApi
     /// <summary>Reads the refusal out of an answer and logs its number.</summary>
     /// <param name="response">The parsed answer.</param>
     /// <param name="command">The command that was sent.</param>
-    /// <param name="kind">Whether the command bought something.</param>
     /// <returns>The failure, or <see langword="null"/> when Namecheap did not refuse.</returns>
-    private NamecheapFailure? RefusalOf(
-        NamecheapResponse response,
-        string command,
-        NamecheapCommandKind kind = NamecheapCommandKind.Query)
+    /// <exception cref="NamecheapUnexpectedReplyException">
+    /// The error number is not one of the listed refusals, so what became of the command is not known.
+    /// </exception>
+    private NamecheapFailure? RefusalOf(NamecheapResponse response, string command)
     {
         if (response.ErrorNumber is not { } number)
         {
             return null;
         }
 
+        var failure = NamecheapFailures.Classify(number);
+        if (failure is null)
+        {
+            _logger.LogWarning("Namecheap answered {Command} with the unlisted error {ErrorNumber}.", command, number);
+            throw new NamecheapUnexpectedReplyException(command);
+        }
+
         _logger.LogWarning("Namecheap refused {Command} with error {ErrorNumber}.", command, number);
-        return NamecheapFailures.Classify(number, kind);
+        return failure;
     }
 
     /// <summary>Runs a command that answers a value.</summary>
@@ -713,7 +739,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         CancellationToken ct)
     {
         var response = await SendAsync(connection, command, form, ct);
-        if (RefusalOf(response, command, NamecheapCommandKind.Purchase) is { } failure)
+        if (RefusalOf(response, command) is { } failure)
         {
             return NamecheapReply<NamecheapPurchase>.Refused(failure);
         }
@@ -724,8 +750,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
 
     /// <summary>
     /// Finds the result element of a command when it confirms the work. An <c>OK</c> envelope is not proof on its own:
-    /// only
-    /// the confirming attribute set to true says it was done.
+    /// only the confirming attribute set to true says it was done.
     /// </summary>
     /// <param name="response">The parsed answer.</param>
     /// <param name="resultName">The result element.</param>

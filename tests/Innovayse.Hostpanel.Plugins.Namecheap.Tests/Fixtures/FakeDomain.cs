@@ -45,6 +45,9 @@ public sealed class FakeDomain
     /// <summary>Gets or sets a value indicating whether the privacy subscription is on.</summary>
     public bool PrivacyEnabled { get; set; }
 
+    /// <summary>Gets or sets the mail mode of the zone, <c>NONE</c> for a new one.</summary>
+    public string EmailType { get; set; } = "NONE";
+
     /// <summary>Gets the host records of the zone.</summary>
     public List<NamecheapDnsHost> Hosts { get; } = [];
 

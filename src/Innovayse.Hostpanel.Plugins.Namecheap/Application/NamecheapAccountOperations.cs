@@ -40,7 +40,7 @@ internal sealed class NamecheapAccountOperations
         RegistrarPricingContext context,
         CancellationToken ct)
     {
-        var connection = NamecheapConnection.TryCreate(context.Connection);
+        var connection = _api.Resolve(context.Connection);
         if (connection is null)
         {
             return NamecheapOutcomes.ValueNoAccess<IReadOnlyList<RegistrarTldPricing>>();
@@ -54,8 +54,7 @@ internal sealed class NamecheapAccountOperations
 
     /// <summary>
     /// Reads the record of a domain the account holds. Namecheap's API has no lookup for other names, so a name the
-    /// account
-    /// does not hold is answered as not found.
+    /// account does not hold is answered as not found.
     /// </summary>
     /// <param name="context">The account and the name.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -66,6 +65,7 @@ internal sealed class NamecheapAccountOperations
         CancellationToken ct)
     {
         return NamecheapTargets.ValueAsync<RegistrarWhois>(
+            _api,
             context.Connection,
             context.DomainName,
             async (connection, domain) =>
@@ -102,7 +102,7 @@ internal sealed class NamecheapAccountOperations
         RegistrarTestConnectionContext context,
         CancellationToken ct)
     {
-        var connection = NamecheapConnection.TryCreate(context.Connection);
+        var connection = _api.Resolve(context.Connection);
         if (connection is null)
         {
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.NotConfigured);

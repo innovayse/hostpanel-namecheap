@@ -7,10 +7,8 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests;
 /// <summary>
 /// What a release must carry so the marketplace can show it completely: the optional manifest members that state the
 /// host range, the permissions, the licence and the documentation and support links, and a <c>CHANGELOG.md</c> section
-/// for
-/// the version, because the changelog ships inside the signed package and the marketplace takes the release notes of
-/// the
-/// uploaded version from it. The marketplace refuses a version without notes, so these tests fail first, in this
+/// for the version, because the changelog ships inside the signed package and the marketplace takes the release notes
+/// of the uploaded version from it. The marketplace refuses a version without notes, so these tests fail first, in this
 /// repository, instead of at publish time.
 /// </summary>
 public sealed class ReleaseMetadataTests
@@ -55,9 +53,8 @@ public sealed class ReleaseMetadataTests
     {
         using var manifest = PluginFiles.ParseManifest();
         var licence = PluginFiles.ReadText("LICENSE");
-        var expected = licence.Contains(
-            "GNU AFFERO GENERAL PUBLIC LICENSE",
-            StringComparison.Ordinal) ? "AGPL-3.0" : "Proprietary";
+        var isAgpl = licence.Contains("GNU AFFERO GENERAL PUBLIC LICENSE", StringComparison.Ordinal);
+        var expected = isAgpl ? "AGPL-3.0-or-later" : "Proprietary";
 
         Assert.Equal(expected, Text(manifest, "license"));
     }
@@ -113,11 +110,9 @@ public sealed class ReleaseMetadataTests
         Assert.NotNull(documentation);
         Assert.StartsWith("https://", documentation!, StringComparison.Ordinal);
         Assert.NotNull(support);
-        Assert.True(
-            support!.StartsWith(
-                "https://",
-                StringComparison.Ordinal) || support.StartsWith("mailto:", StringComparison.Ordinal),
-            "supportUrl must be an https address or a mailto address.");
+        var isHttps = support!.StartsWith("https://", StringComparison.Ordinal);
+        var isMail = support.StartsWith("mailto:", StringComparison.Ordinal);
+        Assert.True(isHttps || isMail, "supportUrl must be an https address or a mailto address.");
     }
 
     /// <summary>
@@ -142,9 +137,8 @@ public sealed class ReleaseMetadataTests
         var start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));
         Assert.True(start >= 0, "CHANGELOG.md has no section '" + heading + "'.");
 
-        var notes = string.Join(
-            '\n',
-            lines.Skip(start + 1).TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal))).Trim();
+        var section = lines.Skip(start + 1).TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal));
+        var notes = string.Join('\n', section).Trim();
 
         Assert.InRange(notes.Length, MinNotesLength, MaxNotesLength);
     }

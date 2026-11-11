@@ -24,7 +24,7 @@ public sealed class NamecheapResponseReaderTests
     {
         var response = NamecheapResponseReader.Read(body, Command);
 
-        response.IsError.Should().BeFalse();
+        response.ErrorNumber.Should().BeNull();
         response.CommandResponse.Child("thing").Attr("a").Should().Be("1");
     }
 
@@ -73,8 +73,9 @@ public sealed class NamecheapResponseReaderTests
     {
         var act = () => NamecheapResponseReader.Read(body, Command);
 
-        act.Should().Throw<NamecheapUnexpectedReplyException>().Which.Message.Should().Contain(
-            Command).And.NotContain("Bad gateway");
+        var thrown = act.Should().Throw<NamecheapUnexpectedReplyException>().Which;
+
+        thrown.Message.Should().Contain(Command).And.NotContain("Bad gateway");
     }
 
     /// <summary>A DTD is prohibited, so an entity cannot pull in anything.</summary>

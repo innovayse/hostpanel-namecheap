@@ -67,6 +67,41 @@ public sealed class NamecheapDomainSettingsTests
         form[NamecheapFields.ForwardedToEmail].Should().Be(NamecheapSamples.ContactEmail);
     }
 
+    /// <summary>
+    /// When the registrant cannot be read, switching privacy on reports why, instead of blaming the contact: a refusal
+    /// of access is access denied, and nothing is switched.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Privacy_SwitchedOn_WhenTheContactCannotBeRead_ReportsTheRealFailure()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.AddDomain(NamecheapSamples.DomainName).PrivacyId = "9001";
+        harness.Server.FailWith(NamecheapCommands.GetContacts, "2030166");
+
+        var result = await harness.Plugin.SetWhoisPrivacyAsync(NamecheapSamples.Flag(true), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(RegistrarRefusalReason.AccessDenied);
+        harness.Server.CountOf(NamecheapCommands.PrivacyEnable).Should().Be(0);
+    }
+
+    /// <summary>
+    /// A registrant with no e-mail address is a contact that is not valid for privacy mail, and nothing is switched.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Privacy_SwitchedOn_WithoutARegistrantAddress_IsRefusedAsContactInvalid()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.AddDomain(NamecheapSamples.DomainName).PrivacyId = "9001";
+
+        var result = await harness.Plugin.SetWhoisPrivacyAsync(NamecheapSamples.Flag(true), CancellationToken.None);
+
+        result.Reason.Should().Be(RegistrarRefusalReason.ContactInvalid);
+        harness.Server.CountOf(NamecheapCommands.PrivacyEnable).Should().Be(0);
+    }
+
     /// <summary>Switching privacy off needs no address and sends none.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
@@ -141,12 +176,14 @@ public sealed class NamecheapDomainSettingsTests
             new RegistrarContactContext(
                 NamecheapSamples.Connection(),
                 NamecheapSamples.Domain(),
-                NamecheapSamples.Contact()), CancellationToken.None);
+                NamecheapSamples.Contact()),
+            CancellationToken.None);
         var refused = await harness.Plugin.SetContactAsync(
             new RegistrarContactContext(
                 NamecheapSamples.Connection(),
                 NamecheapSamples.Domain(),
-                NamecheapSamples.Contact() with { Email = string.Empty }), CancellationToken.None);
+                NamecheapSamples.Contact() with { Email = string.Empty }),
+            CancellationToken.None);
 
         sent.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         refused.Reason.Should().Be(RegistrarRefusalReason.ContactInvalid);
@@ -162,7 +199,7 @@ public sealed class NamecheapDomainSettingsTests
     {
         var harness = new NamecheapHarness();
         var domain = harness.Server.AddDomain(NamecheapSamples.DomainName);
-        foreach (var (field, value) in new Dictionary<string, string>
+        var registrant = new Dictionary<string, string>
         {
             ["FirstName"] = " JANE ",
             ["LastName"] = "Doe",
@@ -175,7 +212,8 @@ public sealed class NamecheapDomainSettingsTests
             ["StateProvince"] = "IL",
             ["PostalCode"] = "62701",
             ["Country"] = "US",
-        })
+        };
+        foreach (var (field, value) in registrant)
         {
             domain.Registrant[field] = value;
         }
@@ -184,7 +222,8 @@ public sealed class NamecheapDomainSettingsTests
             new RegistrarContactContext(
                 NamecheapSamples.Connection(),
                 NamecheapSamples.Domain(),
-                NamecheapSamples.Contact()), CancellationToken.None);
+                NamecheapSamples.Contact()),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.AlreadyApplied);
         harness.Server.CountOf(NamecheapCommands.SetContacts).Should().Be(0);
@@ -205,17 +244,20 @@ public sealed class NamecheapDomainSettingsTests
             new RegistrarNameserversContext(
                 NamecheapSamples.Connection(),
                 NamecheapSamples.Domain(),
-                ["ns1.example.net", " ns2.example.net "]), CancellationToken.None);
+                ["ns1.example.net", " ns2.example.net "]),
+            CancellationToken.None);
         var empty = await harness.Plugin.SetNameserversAsync(
             new RegistrarNameserversContext(
                 NamecheapSamples.Connection(),
                 NamecheapSamples.Domain(),
-                []), CancellationToken.None);
+                []),
+            CancellationToken.None);
         var blank = await harness.Plugin.SetNameserversAsync(
             new RegistrarNameserversContext(
                 NamecheapSamples.Connection(),
                 NamecheapSamples.Domain(),
-                ["ns1.example.net", " "]), CancellationToken.None);
+                ["ns1.example.net", " "]),
+            CancellationToken.None);
 
         sent.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         empty.Reason.Should().Be(RegistrarRefusalReason.NameserverInvalid);

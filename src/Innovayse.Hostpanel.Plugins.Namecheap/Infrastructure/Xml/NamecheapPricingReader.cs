@@ -2,30 +2,33 @@ using System.Globalization;
 using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
+using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Xml;
 
 /// <summary>
-/// Reads the price list. A price is read with the invariant culture into a <see cref="decimal"/> and kept exactly as
-/// Namecheap wrote it: nothing is rounded, converted or defaulted. A price that cannot be read stops the whole list
-/// instead of being skipped, because a list with a hole in it would be taken for the truth.
+/// Reads the price list. Namecheap quotes a price for one year, with the fee that goes with it, under every duration of
+/// a product, while the SDK wants the price of the whole period. So the price of a period is the years times the price
+/// of a year plus its fee. A price is read with the invariant culture into a <see cref="decimal"/>: nothing is rounded,
+/// converted or defaulted. A price that cannot be read stops the whole list instead of being skipped, because a list
+/// with a hole in it would be taken for the truth.
 /// </summary>
 internal static class NamecheapPricingReader
 {
     /// <summary>The element of the price list answer.</summary>
     private const string PricingResult = "UserGetPricingResult";
 
-    /// <summary>The product type of domains.</summary>
-    private const string DomainProductType = "DOMAIN";
+    /// <summary>The product type of domains, as an answer names it (a request names it <c>DOMAIN</c>).</summary>
+    private const string DomainProductType = "domains";
 
     /// <summary>The category of registrations.</summary>
-    private const string RegisterCategory = "REGISTER";
+    private const string RegisterCategory = "register";
 
     /// <summary>The category of incoming transfers.</summary>
-    private const string TransferCategory = "TRANSFER";
+    private const string TransferCategory = "transfer";
 
     /// <summary>The category of renewals.</summary>
-    private const string RenewCategory = "RENEW";
+    private const string RenewCategory = "renew";
 
     /// <summary>The element of a product type.</summary>
     private const string ProductTypeName = "ProductType";
@@ -36,7 +39,7 @@ internal static class NamecheapPricingReader
     /// <summary>The element of a product, a top level domain.</summary>
     private const string ProductName = "Product";
 
-    /// <summary>The element of the price of one period.</summary>
+    /// <summary>The element of the price of one duration.</summary>
     private const string PriceName = "Price";
 
     /// <summary>The duration type of a period counted in years.</summary>
@@ -47,8 +50,8 @@ internal static class NamecheapPricingReader
     /// <param name="command">The command, for the exception.</param>
     /// <returns>One entry per top level domain with at least one price, in lower case without a leading dot.</returns>
     /// <exception cref="NamecheapUnexpectedReplyException">
-    /// The answer holds no result, or a duration, a price or a currency is missing or unreadable, or one top level
-    /// domain is priced in two currencies.
+    /// The answer holds no result, or a duration, a price, a fee or a currency is missing or unreadable, or one top
+    /// level domain is priced in two currencies.
     /// </exception>
     public static IReadOnlyList<RegistrarTldPricing> Read(XElement? response, string command)
     {
@@ -59,12 +62,15 @@ internal static class NamecheapPricingReader
         var renew = new Dictionary<string, Dictionary<int, decimal>>(StringComparer.Ordinal);
 
         var domainTypes = result.Children(ProductTypeName).Where(
-            entry => string.Equals(entry.Attr("Name"), DomainProductType, StringComparison.OrdinalIgnoreCase));
+            entry => string.Equals(
+                entry.Attr(NamecheapAttributes.Name),
+                DomainProductType,
+                StringComparison.OrdinalIgnoreCase));
         foreach (var type in domainTypes)
         {
             foreach (var category in type.Children(ProductCategoryName))
             {
-                var target = TargetOf(category.Attr("Name"), register, transfer, renew);
+                var target = TargetOf(category.Attr(NamecheapAttributes.Name), register, transfer, renew);
                 if (target is null)
                 {
                     continue;
@@ -111,7 +117,7 @@ internal static class NamecheapPricingReader
         Dictionary<string, Dictionary<int, decimal>> transfer,
         Dictionary<string, Dictionary<int, decimal>> renew)
     {
-        return category?.Trim().ToUpperInvariant() switch
+        return category?.Trim().ToLowerInvariant() switch
         {
             RegisterCategory => register,
             TransferCategory => transfer,
@@ -131,7 +137,7 @@ internal static class NamecheapPricingReader
         Dictionary<string, string> currencies,
         string command)
     {
-        var tld = product.Attr("Name")?.Trim().TrimStart('.').ToLowerInvariant();
+        var tld = product.Attr(NamecheapAttributes.Name)?.Trim().TrimStart('.').ToLowerInvariant();
         if (string.IsNullOrEmpty(tld))
         {
             return;
@@ -140,21 +146,26 @@ internal static class NamecheapPricingReader
         foreach (var price in product.Children(PriceName))
         {
             // Only periods counted in years can be sold; a price with no amount means the period is not sold.
-            var amountText = price.Attr("Price");
-            if (!string.Equals(price.Attr("DurationType"), YearDuration, StringComparison.OrdinalIgnoreCase)
+            var amountText = price.Attr(NamecheapAttributes.Price);
+            if (!string.Equals(
+                    price.Attr(NamecheapAttributes.DurationType),
+                    YearDuration,
+                    StringComparison.OrdinalIgnoreCase)
                 || string.IsNullOrWhiteSpace(amountText))
             {
                 continue;
             }
 
-            var years = NamecheapXml.ToInt(
-                price.Attr("Duration")) ?? throw new NamecheapUnexpectedReplyException(command);
-            if (!decimal.TryParse(amountText, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
-            {
-                throw new NamecheapUnexpectedReplyException(command);
-            }
+            var years = NamecheapXml.ToInt(price.Attr(NamecheapAttributes.Duration))
+                ?? throw new NamecheapUnexpectedReplyException(command);
+            var yearly = ReadAmount(amountText, command);
 
-            var currency = price.Attr("Currency")?.Trim().ToUpperInvariant();
+            // The fee is not in the published description but is in the answers; a price without one has none.
+            var fee = price.Attr(NamecheapAttributes.AdditionalCost) is { } feeText && feeText.Length > 0
+                ? ReadAmount(feeText, command)
+                : 0m;
+
+            var currency = price.Attr(NamecheapAttributes.Currency)?.Trim().ToUpperInvariant();
             if (string.IsNullOrEmpty(currency)
                 || (currencies.TryGetValue(tld, out var known) && known != currency))
             {
@@ -168,7 +179,19 @@ internal static class NamecheapPricingReader
                 target[tld] = periods;
             }
 
-            periods[years] = amount;
+            periods[years] = years * (yearly + fee);
         }
+    }
+
+    /// <summary>Reads an amount of money exactly as written.</summary>
+    /// <param name="text">The text of the attribute.</param>
+    /// <param name="command">The command, for the exception.</param>
+    /// <returns>The amount.</returns>
+    /// <exception cref="NamecheapUnexpectedReplyException">The text is not a number.</exception>
+    private static decimal ReadAmount(string text, string command)
+    {
+        return decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount)
+            ? amount
+            : throw new NamecheapUnexpectedReplyException(command);
     }
 }

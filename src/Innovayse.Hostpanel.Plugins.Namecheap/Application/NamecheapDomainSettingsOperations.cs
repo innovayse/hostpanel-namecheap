@@ -10,8 +10,7 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Application;
 /// <summary>
 /// The operations that change the settings of a domain the account holds: the registrar lock, the privacy subscription,
 /// the contact and the nameservers. Each one reads the current state first, so a repeat is answered as already applied
-/// and
-/// a domain the account does not hold is answered as not found before anything is changed.
+/// and a domain the account does not hold is answered as not found before anything is changed.
 /// </summary>
 internal sealed class NamecheapDomainSettingsOperations
 {
@@ -38,8 +37,7 @@ internal sealed class NamecheapDomainSettingsOperations
 
     /// <summary>
     /// Prepares an outgoing transfer. Namecheap's API can unlock the domain but cannot reveal the authorization code,
-    /// so
-    /// the unlock is all that is done.
+    /// so the unlock is all that is done.
     /// </summary>
     /// <param name="context">The account and the domain.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -59,38 +57,53 @@ internal sealed class NamecheapDomainSettingsOperations
         RegistrarFlagContext context,
         CancellationToken ct)
     {
-        return NamecheapTargets.ActionAsync(context.Connection, context.Domain.Name, async (connection, domain) =>
-        {
-            var info = await _api.GetDomainInfoAsync(connection, domain, ct);
-            if (info.Failure is { } failure)
+        return NamecheapTargets.ActionAsync(
+            _api,
+            context.Connection,
+            context.Domain.Name,
+            async (connection, domain) =>
             {
-                return NamecheapOutcomes.ActionFailure(failure);
-            }
+                var info = await _api.GetDomainInfoAsync(connection, domain, ct);
+                if (info.Failure is { } failure)
+                {
+                    return NamecheapOutcomes.ActionFailure(failure);
+                }
 
-            var state = info.Require();
-            var alreadyThere = context.Enabled
-                ? state.Privacy == NamecheapPrivacy.Enabled
-                : state.Privacy != NamecheapPrivacy.Enabled;
-            if (alreadyThere)
-            {
-                return OperationResult<RegistrarRefusalReason>.AlreadyDone();
-            }
+                var state = info.Require();
+                var alreadyThere = context.Enabled
+                    ? state.Privacy == NamecheapPrivacy.Enabled
+                    : state.Privacy != NamecheapPrivacy.Enabled;
+                if (alreadyThere)
+                {
+                    return OperationResult<RegistrarRefusalReason>.AlreadyDone();
+                }
 
-            // Nothing to switch on without a subscription; the other states that get here have one.
-            if (state.PrivacyId is not { } privacyId)
-            {
-                return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.Other);
-            }
+                // Nothing to switch on without a subscription; the other states that get here have one.
+                if (state.PrivacyId is not { } privacyId)
+                {
+                    return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.Other);
+                }
 
-            var forwardTo = context.Enabled ? await ReadRegistrantEmailAsync(connection, domain, ct) : null;
-            if (context.Enabled && string.IsNullOrWhiteSpace(forwardTo))
-            {
-                return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.ContactInvalid);
-            }
+                // Privacy mail is forwarded to the registrant, which Namecheap asks for only when switching on.
+                string? forwardTo = null;
+                if (context.Enabled)
+                {
+                    var registrant = await _api.GetContactAsync(connection, domain, ct);
+                    if (registrant.Failure is { } contactFailure)
+                    {
+                        return NamecheapOutcomes.ActionFailure(contactFailure);
+                    }
 
-            return NamecheapOutcomes.ActionResult(
-                await _api.SetPrivacyAsync(connection, privacyId, context.Enabled, forwardTo, ct));
-        });
+                    forwardTo = registrant.Value?.Email;
+                    if (string.IsNullOrWhiteSpace(forwardTo))
+                    {
+                        return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.ContactInvalid);
+                    }
+                }
+
+                return NamecheapOutcomes.ActionResult(
+                    await _api.SetPrivacyAsync(connection, privacyId, context.Enabled, forwardTo, ct));
+            });
     }
 
     /// <summary>Reads the registrant contact of a domain.</summary>
@@ -102,6 +115,7 @@ internal sealed class NamecheapDomainSettingsOperations
         CancellationToken ct)
     {
         return NamecheapTargets.ValueAsync<RegistrarContact>(
+            _api,
             context.Connection,
             context.Domain.Name,
             async (connection, domain) =>
@@ -126,28 +140,33 @@ internal sealed class NamecheapDomainSettingsOperations
         RegistrarContactContext context,
         CancellationToken ct)
     {
-        return NamecheapTargets.ActionAsync(context.Connection, context.Domain.Name, async (connection, domain) =>
-        {
-            if (!NamecheapContacts.IsComplete(context.Contact))
+        return NamecheapTargets.ActionAsync(
+            _api,
+            context.Connection,
+            context.Domain.Name,
+            async (connection, domain) =>
             {
-                return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.ContactInvalid);
-            }
+                if (!NamecheapContacts.IsComplete(context.Contact))
+                {
+                    return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.ContactInvalid);
+                }
 
-            // A change of registrant can start a transfer lock at the registry, so an unchanged contact is not sent
-            // again.
-            var current = await _api.GetContactAsync(connection, domain, ct);
-            if (current.Failure is { } failure)
-            {
-                return NamecheapOutcomes.ActionFailure(failure);
-            }
+                // A change of registrant can start a transfer lock at the registry, so an unchanged contact is not sent
+                // again.
+                var current = await _api.GetContactAsync(connection, domain, ct);
+                if (current.Failure is { } failure)
+                {
+                    return NamecheapOutcomes.ActionFailure(failure);
+                }
 
-            if (current.Value is { } existing && NamecheapContacts.AreSame(existing, context.Contact))
-            {
-                return OperationResult<RegistrarRefusalReason>.AlreadyDone();
-            }
+                if (current.Value is { } existing && NamecheapContacts.AreSame(existing, context.Contact))
+                {
+                    return OperationResult<RegistrarRefusalReason>.AlreadyDone();
+                }
 
-            return NamecheapOutcomes.ActionResult(await _api.SetContactAsync(connection, domain, context.Contact, ct));
-        });
+                return NamecheapOutcomes.ActionResult(
+                    await _api.SetContactAsync(connection, domain, context.Contact, ct));
+            });
     }
 
     /// <summary>Replaces the nameservers of a domain unless it already has exactly that list.</summary>
@@ -158,27 +177,31 @@ internal sealed class NamecheapDomainSettingsOperations
         RegistrarNameserversContext context,
         CancellationToken ct)
     {
-        return NamecheapTargets.ActionAsync(context.Connection, context.Domain.Name, async (connection, domain) =>
-        {
-            var wanted = context.Nameservers.Select(server => server.Trim()).ToList();
-            if (wanted.Count == 0 || wanted.Any(string.IsNullOrEmpty))
+        return NamecheapTargets.ActionAsync(
+            _api,
+            context.Connection,
+            context.Domain.Name,
+            async (connection, domain) =>
             {
-                return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.NameserverInvalid);
-            }
+                var wanted = context.Nameservers.Select(server => server.Trim()).ToList();
+                if (wanted.Count == 0 || wanted.Any(string.IsNullOrEmpty))
+                {
+                    return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.NameserverInvalid);
+                }
 
-            var current = await _api.GetNameserversAsync(connection, domain, ct);
-            if (current.Failure is { } failure)
-            {
-                return NamecheapOutcomes.ActionFailure(failure);
-            }
+                var current = await _api.GetNameserversAsync(connection, domain, ct);
+                if (current.Failure is { } failure)
+                {
+                    return NamecheapOutcomes.ActionFailure(failure);
+                }
 
-            if (current.Require().Nameservers.SequenceEqual(wanted, StringComparer.OrdinalIgnoreCase))
-            {
-                return OperationResult<RegistrarRefusalReason>.AlreadyDone();
-            }
+                if (current.Require().SequenceEqual(wanted, StringComparer.OrdinalIgnoreCase))
+                {
+                    return OperationResult<RegistrarRefusalReason>.AlreadyDone();
+                }
 
-            return NamecheapOutcomes.ActionResult(await _api.SetNameserversAsync(connection, domain, wanted, ct));
-        });
+                return NamecheapOutcomes.ActionResult(await _api.SetNameserversAsync(connection, domain, wanted, ct));
+            });
     }
 
     /// <summary>Switches the registrar lock after reading the state it is in.</summary>
@@ -193,36 +216,26 @@ internal sealed class NamecheapDomainSettingsOperations
         bool locked,
         CancellationToken ct)
     {
-        return NamecheapTargets.ActionAsync(connection, domain.Name, async (credentials, name) =>
-        {
-            var listed = await _api.FindDomainAsync(credentials, name, ct);
-            if (listed.Failure is { } failure)
+        return NamecheapTargets.ActionAsync(
+            _api,
+            connection,
+            domain.Name,
+            async (credentials, name) =>
             {
-                return NamecheapOutcomes.ActionFailure(failure);
-            }
+                var listed = await _api.FindDomainAsync(credentials, name, ct);
+                if (listed.Failure is { } failure)
+                {
+                    return NamecheapOutcomes.ActionFailure(failure);
+                }
 
-            if (listed.Value is not { } current)
-            {
-                return OperationResult<RegistrarRefusalReason>.NotFound();
-            }
+                if (listed.Value is not { } current)
+                {
+                    return OperationResult<RegistrarRefusalReason>.NotFound();
+                }
 
-            return current.IsLocked == locked
-                ? OperationResult<RegistrarRefusalReason>.AlreadyDone()
-                : NamecheapOutcomes.ActionResult(await _api.SetRegistrarLockAsync(credentials, name, locked, ct));
-        });
-    }
-
-    /// <summary>Reads the e-mail address of the registrant, which privacy mail is forwarded to.</summary>
-    /// <param name="connection">The account.</param>
-    /// <param name="domain">The name.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>The address, or <see langword="null"/> when Namecheap gives no registrant.</returns>
-    private async Task<string?> ReadRegistrantEmailAsync(
-        NamecheapConnection connection,
-        NamecheapDomainName domain,
-        CancellationToken ct)
-    {
-        var reply = await _api.GetContactAsync(connection, domain, ct);
-        return reply.Value?.Email;
+                return current.IsLocked == locked
+                    ? OperationResult<RegistrarRefusalReason>.AlreadyDone()
+                    : NamecheapOutcomes.ActionResult(await _api.SetRegistrarLockAsync(credentials, name, locked, ct));
+            });
     }
 }

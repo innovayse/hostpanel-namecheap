@@ -6,9 +6,7 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 /// <summary>The Namecheap account a command runs against, checked and ready to use.</summary>
 /// <param name="ApiUser">The API user name of the account. Printed masked, it can be an e-mail address.</param>
 /// <param name="ApiKey">The API key. Secret.</param>
-/// <param name="ClientIp">
-/// The address Namecheap has allow-listed for the account, or an empty text when none is saved.
-/// </param>
+/// <param name="ClientIp">The address Namecheap has allow-listed for the account.</param>
 /// <param name="Endpoint">The absolute https address of the API, without a query.</param>
 public sealed record NamecheapConnection(string ApiUser, string ApiKey, string ClientIp, string Endpoint)
 {
@@ -16,22 +14,19 @@ public sealed record NamecheapConnection(string ApiUser, string ApiKey, string C
     private const string Mask = "***";
 
     /// <summary>
-    /// Builds the connection from what the host saved. A connection that cannot be used is refused here, so no command
-    /// is sent with half an account and none reaches the live API in test mode.
+    /// Builds the connection from what the host saved. An account that cannot be used is refused here, so no command is
+    /// sent with half an account. Namecheap asks for the calling address with every command, so it is required too.
     /// </summary>
     /// <param name="connection">The account as the host hands it over.</param>
+    /// <param name="endpoint">The API address already chosen for the account.</param>
     /// <returns>
-    /// The connection, or <see langword="null"/> when the user, the key or the address is missing or not usable.
+    /// The connection, or <see langword="null"/> when the user, the key or the calling address is missing.
     /// </returns>
-    public static NamecheapConnection? TryCreate(RegistrarConnection connection)
+    public static NamecheapConnection? TryCreate(RegistrarConnection connection, string endpoint)
     {
-        if (string.IsNullOrWhiteSpace(connection.AccountName) || string.IsNullOrWhiteSpace(connection.ApiKey))
-        {
-            return null;
-        }
-
-        var endpoint = ResolveEndpoint(connection.ApiUrl, connection.TestMode);
-        if (endpoint is null)
+        if (string.IsNullOrWhiteSpace(connection.AccountName)
+            || string.IsNullOrWhiteSpace(connection.ApiKey)
+            || string.IsNullOrWhiteSpace(connection.ClientIp))
         {
             return null;
         }
@@ -39,41 +34,8 @@ public sealed record NamecheapConnection(string ApiUser, string ApiKey, string C
         return new NamecheapConnection(
             connection.AccountName.Trim(),
             connection.ApiKey.Trim(),
-            connection.ClientIp?.Trim() ?? string.Empty,
+            connection.ClientIp.Trim(),
             endpoint);
-    }
-
-    /// <summary>
-    /// Picks the API address: the saved one when it is safe, otherwise the live or the sandbox default.
-    /// </summary>
-    /// <param name="apiUrl">The saved address, or <see langword="null"/>.</param>
-    /// <param name="testMode">Whether the sandbox was asked for.</param>
-    /// <returns>
-    /// The address, or <see langword="null"/> when the saved one is not https, carries user information, a query or a
-    /// fragment, or is the live API in test mode.
-    /// </returns>
-    private static string? ResolveEndpoint(string? apiUrl, bool testMode)
-    {
-        if (string.IsNullOrWhiteSpace(apiUrl))
-        {
-            return testMode ? NamecheapEndpoints.Sandbox : NamecheapEndpoints.Live;
-        }
-
-        if (!Uri.TryCreate(apiUrl.Trim(), UriKind.Absolute, out var uri)
-            || uri.Scheme != Uri.UriSchemeHttps
-            || uri.UserInfo.Length > 0
-            || uri.Query.Length > 0
-            || uri.Fragment.Length > 0)
-        {
-            return null;
-        }
-
-        if (testMode && string.Equals(uri.Host, NamecheapEndpoints.LiveHost, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        return uri.AbsoluteUri;
     }
 
     /// <summary>

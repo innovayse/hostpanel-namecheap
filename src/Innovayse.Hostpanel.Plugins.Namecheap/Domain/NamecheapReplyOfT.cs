@@ -12,9 +12,6 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 public sealed record NamecheapReply<T>(NamecheapFailure? Failure, T? Value)
     where T : class
 {
-    /// <summary>Gets a value indicating whether Namecheap answered.</summary>
-    public bool IsAccepted => Failure is null;
-
     /// <summary>Builds the reply of a command Namecheap answered.</summary>
     /// <param name="value">The value, or <see langword="null"/> when the thing asked for is not there.</param>
     /// <returns>The reply.</returns>

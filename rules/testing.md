@@ -12,7 +12,7 @@ Tests come with the code, in the same change.
 | `Application/` | the operations, the connection test and the SDK contract checks, against the real Infrastructure code and a fake Namecheap account |
 | `Infrastructure/` | the reader of the answers and the wire spelling of Namecheap's API |
 | `Architecture/` | the layer rule, below |
-| `Fixtures/` | the fake Namecheap account, the transport, the harness and the invented samples, documented like any other code |
+| `Fixtures/` | the fake Namecheap account, the transport, the harness, the capturing logger and the invented samples, documented like any other code |
 
 `PluginManifestTests`, `PluginListingTests`, `ReleaseMetadataTests` and `OwnershipTests` stay at the root of the test project.
 

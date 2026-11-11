@@ -13,6 +13,8 @@ public sealed class NamecheapDomainNameTests
     [InlineData("example.com", "example", "com")]
     [InlineData("example.co.uk", "example", "co.uk")]
     [InlineData(" example.com. ", "example", "com")]
+    [InlineData("my-site.example.com", "my-site", "example.com")]
+    [InlineData("xn--bcher-kva.example", "xn--bcher-kva", "example")]
     public void TrySplit_SplitsAtTheFirstDot(string name, string label, string tld)
     {
         var split = NamecheapDomainName.TrySplit(name);
@@ -21,7 +23,10 @@ public sealed class NamecheapDomainNameTests
         split!.Full.Should().Be($"{label}.{tld}");
     }
 
-    /// <summary>Text that is not a name with two labels is not split.</summary>
+    /// <summary>
+    /// Text that is not a name with two labels is not split, nor is a name with a character a label cannot hold, such
+    /// as a comma that would make a list of several names.
+    /// </summary>
     /// <param name="name">The text.</param>
     [Theory]
     [InlineData(null)]
@@ -30,6 +35,11 @@ public sealed class NamecheapDomainNameTests
     [InlineData("nodot")]
     [InlineData(".com")]
     [InlineData("a..com")]
+    [InlineData("one.com,two.com")]
+    [InlineData("exa mple.com")]
+    [InlineData("example.com/path")]
+    [InlineData("exam&ple.com")]
+    [InlineData("example.co,m")]
     public void TrySplit_RefusesWhatIsNotAName(string? name)
     {
         NamecheapDomainName.TrySplit(name).Should().BeNull();

@@ -5,8 +5,7 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Support;
 
 /// <summary>
 /// The one place the tests find the files that ship with the plugin: the repository root, the manifest and the size of
-/// a
-/// WebP picture. The metadata, listing, ownership and manifest tests all read through it.
+/// a WebP picture. The metadata, listing, ownership and manifest tests all read through it.
 /// </summary>
 internal static class PluginFiles
 {
@@ -18,6 +17,51 @@ internal static class PluginFiles
 
     /// <summary>The shortest file that can hold the header of a WebP picture.</summary>
     private const int MinWebpLength = 30;
+
+    /// <summary>The marker every WebP file starts with, at offset 0.</summary>
+    private const string RiffMarker = "RIFF";
+
+    /// <summary>The marker of a WebP file, at offset 8.</summary>
+    private const string WebpMarker = "WEBP";
+
+    /// <summary>The offset of the marker of a WebP file.</summary>
+    private const int WebpMarkerOffset = 8;
+
+    /// <summary>The offset of the name of the first chunk of a WebP file.</summary>
+    private const int ChunkOffset = 12;
+
+    /// <summary>The length of the marker of a file and of the name of a chunk.</summary>
+    private const int TagLength = 4;
+
+    /// <summary>The name of a lossy chunk.</summary>
+    private const string LossyChunk = "VP8 ";
+
+    /// <summary>The name of a lossless chunk.</summary>
+    private const string LosslessChunk = "VP8L";
+
+    /// <summary>The name of an extended chunk.</summary>
+    private const string ExtendedChunk = "VP8X";
+
+    /// <summary>The offset of the width of a lossy picture, in the 16 bit little endian form.</summary>
+    private const int LossyWidthOffset = 26;
+
+    /// <summary>The offset of the height of a lossy picture, in the 16 bit little endian form.</summary>
+    private const int LossyHeightOffset = 28;
+
+    /// <summary>The mask of the 14 bits that hold a side of a lossy or lossless picture.</summary>
+    private const int SideMask = 0x3FFF;
+
+    /// <summary>The offset of the packed width and height of a lossless picture.</summary>
+    private const int LosslessSizeOffset = 21;
+
+    /// <summary>The number of bits the width takes in the packed size of a lossless picture.</summary>
+    private const int LosslessWidthBits = 14;
+
+    /// <summary>The offset of the 24 bit canvas width of an extended picture, less one.</summary>
+    private const int ExtendedWidthOffset = 24;
+
+    /// <summary>The offset of the 24 bit canvas height of an extended picture, less one.</summary>
+    private const int ExtendedHeightOffset = 27;
 
     /// <summary>
     /// Finds the repository root: the nearest folder above the test output that holds a solution file.
@@ -73,31 +117,40 @@ internal static class PluginFiles
     public static (int Width, int Height)? ReadWebpSize(byte[] bytes)
     {
         if (bytes.Length < MinWebpLength
-            || Encoding.ASCII.GetString(bytes, 0, 4) != "RIFF"
-            || Encoding.ASCII.GetString(bytes, 8, 4) != "WEBP")
+            || Encoding.ASCII.GetString(bytes, 0, TagLength) != RiffMarker
+            || Encoding.ASCII.GetString(bytes, WebpMarkerOffset, TagLength) != WebpMarker)
         {
             return null;
         }
 
-        var chunk = Encoding.ASCII.GetString(bytes, 12, 4);
-        if (chunk == "VP8 ")
+        return Encoding.ASCII.GetString(bytes, ChunkOffset, TagLength) switch
         {
-            return (BitConverter.ToUInt16(bytes, 26) & 0x3FFF, BitConverter.ToUInt16(bytes, 28) & 0x3FFF);
-        }
+            LossyChunk => (
+                BitConverter.ToUInt16(bytes, LossyWidthOffset) & SideMask,
+                BitConverter.ToUInt16(bytes, LossyHeightOffset) & SideMask),
+            LosslessChunk => LosslessSize(bytes),
+            ExtendedChunk => (
+                ReadUInt24(bytes, ExtendedWidthOffset) + 1,
+                ReadUInt24(bytes, ExtendedHeightOffset) + 1),
+            _ => null,
+        };
+    }
 
-        if (chunk == "VP8L")
-        {
-            var bits = BitConverter.ToUInt32(bytes, 21);
-            return ((int)(bits & 0x3FFF) + 1, (int)((bits >> 14) & 0x3FFF) + 1);
-        }
+    /// <summary>Reads the size packed into the header of a lossless picture.</summary>
+    /// <param name="bytes">The file content.</param>
+    /// <returns>The width and height.</returns>
+    private static (int Width, int Height) LosslessSize(byte[] bytes)
+    {
+        var bits = BitConverter.ToUInt32(bytes, LosslessSizeOffset);
+        return ((int)(bits & SideMask) + 1, (int)((bits >> LosslessWidthBits) & SideMask) + 1);
+    }
 
-        if (chunk == "VP8X")
-        {
-            return (
-                (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1,
-                (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)) + 1);
-        }
-
-        return null;
+    /// <summary>Reads a 24 bit little endian number.</summary>
+    /// <param name="bytes">The file content.</param>
+    /// <param name="offset">Where the number starts.</param>
+    /// <returns>The number.</returns>
+    private static int ReadUInt24(byte[] bytes, int offset)
+    {
+        return bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16);
     }
 }

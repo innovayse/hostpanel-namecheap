@@ -8,10 +8,9 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Application;
 
 /// <summary>
 /// The promises of <see cref="IRegistrarOperationsPlugin"/> and its optional interfaces that the compiler cannot see,
-/// checked
-/// with the SDK's own <see cref="RegistrarContract"/> against a fake Namecheap account that behaves as the real one
-/// does:
-/// it keeps the state, so a repeat of a purchase would buy again unless the plugin recognises the earlier work.
+/// checked with the SDK's own <see cref="RegistrarContract"/> against a fake Namecheap account that behaves as the real
+/// one does: it keeps the state, so a repeat of a purchase would buy again unless the plugin recognises the earlier
+/// work.
 /// </summary>
 public sealed class NamecheapRegistrarContractTests
 {
@@ -237,9 +236,9 @@ public sealed class NamecheapRegistrarContractTests
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName);
         var context = new RegistrarEmailForwardingRuleContext(
-            NamecheapSamples.Connection(), NamecheapSamples.Domain(), new RegistrarEmailForwardingRule(
-                "info",
-                "inbox@example.test"));
+            NamecheapSamples.Connection(),
+            NamecheapSamples.Domain(),
+            new RegistrarEmailForwardingRule("info", "inbox@example.test"));
 
         await RegistrarContract.AssertAddEmailForwardingRuleIsIdempotentAsync(harness.Plugin, context);
 
@@ -255,9 +254,9 @@ public sealed class NamecheapRegistrarContractTests
         harness.Server.AddDomain(NamecheapSamples.DomainName).Forwards.Add(
             new NamecheapEmailForward("info", "old@example.test"));
         var context = new RegistrarEmailForwardingRuleContext(
-            NamecheapSamples.Connection(), NamecheapSamples.Domain(), new RegistrarEmailForwardingRule(
-                "info",
-                "new@example.test"));
+            NamecheapSamples.Connection(),
+            NamecheapSamples.Domain(),
+            new RegistrarEmailForwardingRule("info", "new@example.test"));
 
         await RegistrarContract.AssertUpdateEmailForwardingRuleIsIdempotentAsync(harness.Plugin, context);
 
@@ -315,7 +314,8 @@ public sealed class NamecheapRegistrarContractTests
         harness.Server.AddDomain(NamecheapSamples.DomainName);
 
         await RegistrarContract.AssertWhoisAnswersAsync(
-            harness.Plugin, new RegistrarWhoisContext(NamecheapSamples.Connection(), NamecheapSamples.DomainName));
+            harness.Plugin,
+            new RegistrarWhoisContext(NamecheapSamples.Connection(), NamecheapSamples.DomainName));
     }
 
     /// <summary>
@@ -342,7 +342,8 @@ public sealed class NamecheapRegistrarContractTests
         harness.Server.AddDomain("two.com");
 
         var result = await RegistrarContract.AssertTestConnectionAnswersAsync(
-            harness.Plugin, new RegistrarTestConnectionContext(NamecheapSamples.Connection()));
+            harness.Plugin,
+            new RegistrarTestConnectionContext(NamecheapSamples.Connection()));
 
         result.Outcome.Should().Be(PanelConnectionOutcome.Connected);
         result.AccountCount.Should().Be(2);
@@ -361,7 +362,7 @@ public sealed class NamecheapRegistrarContractTests
             NamecheapSamples.EppCode,
             false,
             NamecheapSamples.Contact());
-        var parsed = NamecheapConnection.TryCreate(connection);
+        var parsed = NamecheapConnection.TryCreate(connection, NamecheapEndpoints.Live);
 
         RegistrarContract.AssertHidesSecrets(connection, NamecheapSamples.ApiKey, NamecheapSamples.ApiUser);
         RegistrarContract.AssertHidesSecrets(

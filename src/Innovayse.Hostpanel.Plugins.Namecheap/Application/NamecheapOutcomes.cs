@@ -25,7 +25,6 @@ internal static class NamecheapOutcomes
             NamecheapFailure.ContactInvalid => RegistrarRefusalReason.ContactInvalid,
             NamecheapFailure.NameserverInvalid => RegistrarRefusalReason.NameserverInvalid,
             NamecheapFailure.DnsRecordInvalid => RegistrarRefusalReason.DnsRecordInvalid,
-            NamecheapFailure.InsufficientFunds => RegistrarRefusalReason.InsufficientFunds,
             NamecheapFailure.AccessDenied => RegistrarRefusalReason.AccessDenied,
             _ => RegistrarRefusalReason.Other,
         };

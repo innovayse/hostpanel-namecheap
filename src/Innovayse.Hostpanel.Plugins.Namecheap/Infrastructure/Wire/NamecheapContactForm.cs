@@ -18,17 +18,17 @@ internal static class NamecheapContactForm
     {
         foreach (var role in NamecheapFields.ContactRoles)
         {
-            form[role + "FirstName"] = contact.FirstName;
-            form[role + "LastName"] = contact.LastName;
-            form[role + "OrganizationName"] = contact.Organization ?? string.Empty;
-            form[role + "EmailAddress"] = contact.Email;
-            form[role + "Phone"] = contact.Phone;
-            form[role + "Address1"] = contact.Address1;
-            form[role + "Address2"] = contact.Address2 ?? string.Empty;
-            form[role + "City"] = contact.City;
-            form[role + "StateProvince"] = contact.State;
-            form[role + "PostalCode"] = contact.PostalCode;
-            form[role + "Country"] = contact.Country;
+            form[role + NamecheapFields.ContactFirstName] = contact.FirstName;
+            form[role + NamecheapFields.ContactLastName] = contact.LastName;
+            form[role + NamecheapFields.ContactOrganization] = contact.Organization ?? string.Empty;
+            form[role + NamecheapFields.ContactEmail] = contact.Email;
+            form[role + NamecheapFields.ContactPhone] = contact.Phone;
+            form[role + NamecheapFields.ContactAddress1] = contact.Address1;
+            form[role + NamecheapFields.ContactAddress2] = contact.Address2 ?? string.Empty;
+            form[role + NamecheapFields.ContactCity] = contact.City;
+            form[role + NamecheapFields.ContactState] = contact.State;
+            form[role + NamecheapFields.ContactPostalCode] = contact.PostalCode;
+            form[role + NamecheapFields.ContactCountry] = contact.Country;
         }
     }
 }

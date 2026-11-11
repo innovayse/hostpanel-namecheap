@@ -10,8 +10,7 @@ public sealed record NamecheapEmailForward(string Mailbox, string ForwardTo)
 
     /// <summary>
     /// Reads the mailbox out of the source of a rule. The host stores the source as a mailbox name or as a whole
-    /// address,
-    /// and Namecheap keeps only the local part.
+    /// address, and Namecheap keeps only the local part.
     /// </summary>
     /// <param name="source">The source as the host stores it.</param>
     /// <returns>The local part.</returns>

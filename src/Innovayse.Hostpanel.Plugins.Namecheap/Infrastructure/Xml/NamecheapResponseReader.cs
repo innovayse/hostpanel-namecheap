@@ -6,9 +6,8 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Xml;
 
 /// <summary>
 /// The one place the body of a Namecheap answer is parsed. A DTD is prohibited and no resolver is set, so an answer
-/// cannot
-/// pull in an entity or a file. A body that is not Namecheap's envelope says nothing about the command, so reading it
-/// raises an exception instead of a verdict.
+/// cannot pull in an entity or a file. A body that is not Namecheap's envelope says nothing about the command, so
+/// reading it raises an exception instead of a verdict.
 /// </summary>
 internal static class NamecheapResponseReader
 {

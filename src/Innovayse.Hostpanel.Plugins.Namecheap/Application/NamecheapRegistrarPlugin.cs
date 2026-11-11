@@ -11,21 +11,15 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Application;
 
 /// <summary>
 /// The Namecheap domain registrar plugin: the entry point named in <c>plugin.json</c>. It implements the domain
-/// operations
-/// of <see cref="IRegistrarOperationsPlugin"/> and the optional e-mail forwarding, DNS management and WHOIS interfaces,
-/// and
-/// hands each operation to the class that owns it. It is the one place that composes the Infrastructure client, since
-/// the
-/// host builds the plugin from its configuration and its transport.
+/// operations of <see cref="IRegistrarOperationsPlugin"/> and the optional e-mail forwarding, DNS management and WHOIS
+/// interfaces, and hands each operation to the class that owns it. It is the one place that composes the Infrastructure
+/// client, since the host builds the plugin from its configuration and its transport.
 /// </summary>
 /// <remarks>
 /// One plugin serves one Namecheap account, which arrives in every call as a <see cref="RegistrarConnection"/>; the
-/// plugin
-/// keeps no state between calls. A refusal, a domain the account does not hold and an operation Namecheap does not have
-/// are
-/// outcomes. The plugin throws only when it does not know what happened. The API key, the authorization code, the
-/// contact
-/// and Namecheap's own sentences never reach a result, a log line or an exception message.
+/// plugin keeps no state between calls. A refusal, a domain the account does not hold and an operation Namecheap does
+/// not have are outcomes. The plugin throws only when it does not know what happened. The API key, the authorization
+/// code, the contact and Namecheap's own sentences never reach a result, a log line or an exception message.
 /// </remarks>
 public sealed class NamecheapRegistrarPlugin :
     RegistrarProviderBase,

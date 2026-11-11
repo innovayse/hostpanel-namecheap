@@ -13,22 +13,22 @@ The plugin implements `IRegistrarOperationsPlugin` and the three optional interf
 |---|---|
 | Availability | `namecheap.domains.check`. A premium name is reported as not available, because an order for it needs its price. |
 | Register | Asks the account's list first: a name the account already holds is answered as already applied and is not bought again. Then `namecheap.domains.create`. A purchase counts only when Namecheap confirms it with `Registered="true"`. A refusal as "unavailable" is checked against the account once more, because an order whose answer was lost makes its own retry look unavailable. The expiry is read from the account's list. |
-| Transfer in | Looks for the domain and for a transfer already in progress first, then `namecheap.domains.transfer.create` for one year. A code with special characters is sent base64 encoded, as Namecheap asks. The order is answered as still being worked on, so the host polls. |
+| Transfer in | Looks for the domain and for a transfer already in progress first (the transfer list is asked for the in-progress type, because the description of a transfer is free text), then `namecheap.domains.transfer.create` for one year. A code with special characters is sent base64 encoded, as Namecheap asks. The order is answered as still being worked on, so the host polls. |
 | Renew | Reads the expiry first. A domain whose expiry is already at or past the held expiry plus the years is answered as already applied and is not renewed again. Then `namecheap.domains.renew`. |
-| Check an order | A held domain is active. A transfer in progress keeps the host polling, and a cancelled one is refused. |
+| Check an order | A held domain is active. A transfer in the in-progress list keeps the host polling, and one in the cancelled list is refused. |
 | Registrar lock, outgoing transfer | `namecheap.domains.setRegistrarLock`, after reading the state. Preparing an outgoing transfer unlocks the domain. |
 | Privacy | Reads the subscription of the domain, then switches it with `namecheap.whoisguard.enable` or `disable`. Switching on forwards privacy mail to the registrant's address, which Namecheap requires. |
 | Contact | Reads and replaces the registrant contact. Namecheap takes four roles and the host holds one contact, so it is sent for every role. An unchanged contact is not sent again. |
 | Nameservers | `namecheap.domains.dns.setCustom`, after comparing with the current list. |
-| DNS records | `getHosts` and `setHosts`. Namecheap replaces the whole zone on a write, so a change reads the zone, edits the list in memory and writes it back, keeping every record it did not touch, including types the SDK has no value for (CAA, URL redirects). Nothing is written when the zone cannot be read. |
+| DNS records | `getHosts` and `setHosts`. Namecheap replaces the whole zone on a write, so a change reads the zone, edits the list in memory and writes it back, keeping every record it did not touch, including types the SDK has no value for (CAA, URL redirects). Namecheap drops a mail exchanger record without an error unless the mail mode of the zone is `MX`, so the zone is read with its `EmailType`, a write that adds an MX record sends `EmailType=MX`, and any other write sends back the mode it read. Nothing is written when the zone cannot be read or the domain is not on Namecheap's nameservers. |
 | DNS management | Switching on delegates the domain to Namecheap's nameservers (`setDefault`). Namecheap has no call that switches it off, so that is answered as not supported. |
-| Email forwarding | `getEmailForwarding` and `setEmailForwarding`, with the same read, edit and write back. Forwarding has no switch: it is on when rules exist and works only for a domain on Namecheap's own nameservers. |
+| Email forwarding | `getEmailForwarding` and `setEmailForwarding`, with the same read, edit and write back. Both answer in the element `DomainEmailForwardingResult`, and a rule is a `Forward` element whose `mailbox` and `ForwardTo` attributes hold the local part and the destination (see the assumptions to verify below). Forwarding has no switch: it is on when rules exist and works only for a domain on Namecheap's own nameservers, which the account list tells before anything is read or written. |
 | WHOIS | The record of a domain the account holds, from `getInfo` and `getContacts`. Namecheap's API has no lookup for other names, so those are answered as not found. |
-| Price list | `namecheap.users.getPricing`. Prices are read exactly as written, with the invariant culture and no rounding, for periods in years. A price that cannot be read stops the list. |
-| Test connection | `namecheap.domains.getList` for one page. The domain count is the account count. Connected, authentication failed (an authentication error number), not configured (no user or key saved) or unreachable. |
+| Price list | `namecheap.users.getPricing`. The `domains` product type with the `register`, `renew` and `transfer` categories is read. Namecheap quotes the price of one year, with the fee that goes with it (`AdditionalCost`, for example the ICANN fee), under every duration, while the SDK asks for the price of the period, so a period costs the years times the price of a year plus its fee. Amounts are read exactly as written, with the invariant culture and no rounding, for periods in years. A price or a fee that cannot be read stops the list. |
+| Test connection | `namecheap.domains.getList` for one page. The domain count is the account count. Connected, authentication failed (a listed authentication error number), not configured (no user, key or calling address saved) or unreachable. |
 | Auto renewal, authorization code, cancel transfer | Not supported: Namecheap's published API has no such command. |
 
-A refusal, a domain the account does not hold and an operation Namecheap does not have are outcomes. The plugin throws only when it does not know what happened: the request failed, the answer was not Namecheap's XML, a purchase was not confirmed, or a zone could not be read as written. Namecheap's own sentence, the API key, the authorization code and the contact never appear in a result, a log line or an exception message. The log carries command names and error numbers.
+A refusal, a domain the account does not hold and an operation Namecheap does not have are outcomes. The plugin throws only when it does not know what happened: the request failed, the answer was not Namecheap's XML, the error number is not one of the listed refusals (the "unknown exceptions" and the errors of Namecheap's upstream registry say nothing about whether a purchase went through), a purchase was not confirmed, or a zone could not be read as written. An answer larger than 32 MiB is not read; it fails like a request that failed. Namecheap's own sentence, the API key, the authorization code and the contact never appear in a result, a log line or an exception message. The log carries command names and error numbers.
 
 ## Install
 
@@ -45,7 +45,7 @@ The host maps these onto the `RegistrarConnection` it hands to every call. The k
 |---|---|---|---|
 | `api_username` | text | yes | The API user name of the Namecheap account. |
 | `api_key` | secret | yes | The API key. Stored encrypted. |
-| `client_ip` | text | yes | The IPv4 address of the server as it is allow-listed for the API in the Namecheap account. |
+| `client_ip` | text | yes | The IPv4 address of the server as it is allow-listed for the API in the Namecheap account. Namecheap asks for it with every command, so an account without it is refused like one without a key. |
 | `api_url` | url | no | Leave empty for the live API. Only an https address is accepted. |
 | `test_mode` | boolean | no | Use the sandbox API. The live API is never called in test mode. |
 
@@ -57,7 +57,7 @@ Settings and connection:
 
 * **Settings.** The host wide `Namecheap` section (`ApiUser`, `ApiKey`, `ClientIp`, `ApiUrl`, `Sandbox`) is gone. The account is saved as the settings above. `Sandbox` is the `test_mode` setting and now selects the sandbox address; `ApiUrl` is optional and defaults to the live API.
 * **Address.** A saved address must be https and carry no user information, query or fragment. In test mode the live address is refused.
-* **Not configured.** An account without a user or a key refuses every operation as access denied, the availability check included (the built in provider threw for it), and sends nothing.
+* **Not configured.** An account without a user, a key or a calling address refuses every operation as access denied, the availability check included (the built in provider threw for it), and sends nothing. The built in provider treated the calling address as optional; Namecheap requires one, so `client_ip` is required in the manifest and in the code alike.
 * **Network.** Requests go through the host's transport. The built in client retried read commands by itself; the transport never repeats a request, so a failed read throws and the host retries.
 * **Logs.** The built in provider logged Namecheap's own refusal sentence. The plugin logs the command and the error number only.
 * **XML.** Answers are read with `DtdProcessing.Prohibit` and a size limit.
@@ -65,7 +65,7 @@ Settings and connection:
 Outcomes and error numbers:
 
 * **Outcomes.** A refusal is a `RegistrarRefusalReason`, not a failed result with a `REGISTRAR_*` code, and a domain the account does not hold is not found.
-* **Error numbers follow Namecheap's published list.** `2019166` is "domain not found" and is read so for everything except a purchase, where it is still read as too little balance, as the built in provider did (the list names no insufficient funds number). `2030280` is "TLD not supported in API" and is no longer read as "domain unavailable"; unavailable is `3019166` and `4019166`. `2011170` is a promotion code error and is no longer read as an invalid authorization code, so `EppCodeInvalid` is never answered.
+* **Error numbers follow Namecheap's published list.** `2019166` is "domain not found" on every command, a purchase included; the built in provider read it as too little balance for a purchase, but the list names no insufficient funds number, so that reading is gone and `InsufficientFunds` is never answered. An error number that the plugin does not list as a refusal, such as `5050900`, `5050169`, `5019169`, `3050900` and `3031510` (Namecheap's "unknown exceptions" and the errors of its upstream registry), is an unknown outcome: the call throws and the host retries, where the built in provider answered a refusal that made the host refund a purchase that might have gone through. The authentication numbers are listed one by one instead of being read from a prefix of the number. `2030280` is "TLD not supported in API" and is no longer read as "domain unavailable"; unavailable is `3019166` and `4019166`. `2011170` is a promotion code error and is no longer read as an invalid authorization code, so `EppCodeInvalid` is never answered.
 
 Purchases:
 
@@ -82,20 +82,30 @@ Settings of a domain:
 
 DNS, forwarding and WHOIS:
 
-* **DNS records.** The built in provider looked for `host` elements, but Namecheap sends `Host`, so it read an empty zone and an add, change or delete wrote a zone holding only that record. The plugin reads the zone correctly and keeps records of every type. A record is found by its id or by type, host and value, not by position. SRV records, a time to live outside 60 to 60000 and an MX record without a priority are refused. A record with no readable time to live throws instead of being written back with a default.
+* **DNS records.** The built in provider read the host records (Namecheap sends them as `host` elements, which it read correctly) but dropped the types the SDK has no value for and wrote the zone back without them, removed a record by its position in the list, and gave a record with no time to live the default of 1800 seconds. The plugin keeps records of every type, writes the mail mode (`MX` when it adds an MX record, otherwise the mode it read), and refuses a domain that is not on Namecheap's nameservers. A record is found by its id or by type, host and value, not by position. SRV records, a time to live outside 60 to 60000 and an MX record without a priority are refused. A record with no readable time to live throws instead of being written back with a default.
 * **DNS management.** Switching off was a success without a call; it is now not supported when the domain is on Namecheap's nameservers and already applied when it is not.
 * **Email forwarding.** Switching on was a success without a call; it is now already applied for a domain on Namecheap's nameservers and refused for any other. A source given as a whole address is reduced to its mailbox. Adding a rule for a mailbox that has one replaces it, as before.
 * **WHOIS.** The built in provider read attributes Namecheap does not send, so it answered "Namecheap", an empty registrant and the earliest and latest possible dates. The plugin reads the dates and the registrant from `getInfo` and `getContacts`, answers not found for a name the account does not hold, and throws when the dates are missing.
 
 Additions:
 
-* **Price list.** The built in provider answered an empty list. The plugin reads the price list.
+* **Price list.** The built in provider answered an empty list. The plugin reads the price list, with the price of a period as the years times the price of a year plus its fee.
 * **Connection test.** New: it was not part of the built in provider.
 * **Order check.** The built in provider assumed an expiry of a year from now when Namecheap gave none; the plugin answers none.
 
 ### Moving from the built in provider
 
 This plugin does not remove the built in provider from the host. The host drops its provider in a separate change, and the list of everything that change must delete is in [docs/host-removal.md](docs/host-removal.md).
+
+### Assumptions to verify in the sandbox
+
+The plugin was written against the response shapes of Namecheap's published API and the captured examples of an open source client, not against a live account. These shapes are the ones to confirm in the sandbox (`test_mode`) before a release:
+
+* **E-mail forwarding.** The answer to both `getEmailForwarding` and `setEmailForwarding` is read from the element `DomainEmailForwardingResult`, and the destination of a rule from the `ForwardTo` attribute of its `Forward` element, as the open source client reads them. The published response table only says "Mailbox", so this is the least certain shape. A wrong name makes every forwarding write throw instead of changing anything.
+* **Confirmation of a transfer.** An incoming transfer counts only when the answer carries `Transfer="true"`, as the built in provider read it. The captured example of the open source client has no such attribute; if the sandbox answers without it, the check has to confirm by `TransferID` instead.
+* **Price of a period.** Namecheap quotes the same price under every duration of a product (`PricingType="MULTIPLE"` in the capture), so the plugin multiplies the price of a year and its fee by the years. If a product is ever quoted as a total, its periods would be overstated.
+* **Error numbers.** `2030280`, `2011280`, `3019166`, `4019166`, `3019510`, the contact numbers (`2015182`, `2011322` and `201032x`), `2011168`, `3011288`, `3013288` and the authentication numbers carry over from the built in provider and are not in the open source client's copy of the documentation; `2019166`, `2016166`, `3016166`, `2030166`, `2033409` and `4011103` are.
+* **Mail mode.** Writing `EmailType=MX` to add an MX record to a zone on a mail service (`FWD`, `OX`, `GMAIL`) switches that service off, as an open source client observed in the sandbox only.
 
 ## Host version
 
@@ -131,7 +141,7 @@ Dependencies point inward only: Infrastructure uses Application and Domain, Appl
 
 1. Bump `version` in `plugin.json` and `Version` in `src/Innovayse.Hostpanel.Plugins.Namecheap/Innovayse.Hostpanel.Plugins.Namecheap.csproj` (a test fails when they differ) and add a `CHANGELOG.md` section headed `## [X.Y.Z]` with at least 10 characters of notes: the file ships inside the package and the release stops without it.
 2. Merge, then push a tag `v<version>` that equals the manifest version.
-3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.svg`, `screenshots/` and `LICENSE` only) and attaches the signed zip and its checksum to a GitHub release. A third job uploads that signed zip to the plugin marketplace.
+3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.svg`, `screenshots/`, `LICENSE` and `NOTICE` only) and attaches the signed zip and its checksum to a GitHub release. A third job uploads that signed zip to the plugin marketplace.
 
 The signing tool is checked out from the public Hostpanel repository at the commit held in the repository variable `HOSTPANEL_SIGNER_REF`, so the format a package is signed in is the code the host verifies it with.
 
@@ -143,8 +153,8 @@ One-time repository setup, by name only:
 
 ## Brand assets
 
-The Namecheap name and logo belong to Namecheap, Inc. and are used here only to identify the service this plugin connects to; they are not licensed under this repository's license. `assets/icon.svg` is the logo file that namecheap.com itself serves for its own pages (`https://static.nc-img.com/namecheap.svg`), unaltered: only `role="img"` and the title `Namecheap` were added. The cover and the screenshots in `screenshots/` and `design/` embed that same file without changing its shapes or colours. Namecheap publishes no separate brand asset page that the author could find; the logo should be replaced by the file from Namecheap's brand assets if they publish one.
+The Namecheap name and logo belong to Namecheap, Inc. and are used here only to identify the service this plugin connects to; they are not licensed under this repository's license. `assets/icon.svg` is the logo file that namecheap.com itself serves for its own pages (`https://static.nc-img.com/namecheap.svg`), unaltered: only `role="img"`, the title `Namecheap` and a final newline were added. The cover and the screenshots in `screenshots/` and `design/` embed that same file without changing its shapes or colours. Namecheap publishes no separate brand asset page that the author could find; the logo should be replaced by the file from Namecheap's brand assets if they publish one.
 
 ## Licence
 
-`AGPL-3.0`, the GNU Affero General Public License version 3, the same identifier as the `license` member of `plugin.json` and as the other Hostpanel plugins; the code continues Hostpanel's. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+`AGPL-3.0-or-later`, the GNU Affero General Public License version 3 or any later version, the same identifier as the `license` member of `plugin.json`; Hostpanel is licensed the same way and the code continues Hostpanel's. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

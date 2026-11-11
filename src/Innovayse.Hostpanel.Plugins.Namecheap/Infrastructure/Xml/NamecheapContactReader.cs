@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
+using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Xml;
 
@@ -29,20 +30,20 @@ internal static class NamecheapContactReader
             return null;
         }
 
-        var organization = registrant.Child("OrganizationName").Text();
-        var address2 = registrant.Child("Address2").Text();
+        var organization = registrant.Child(NamecheapFields.ContactOrganization).Text();
+        var address2 = registrant.Child(NamecheapFields.ContactAddress2).Text();
 
         return new RegistrarContact(
-            registrant.Child("FirstName").Text(),
-            registrant.Child("LastName").Text(),
+            registrant.Child(NamecheapFields.ContactFirstName).Text(),
+            registrant.Child(NamecheapFields.ContactLastName).Text(),
             organization.Length == 0 ? null : organization,
-            registrant.Child("EmailAddress").Text(),
-            registrant.Child("Phone").Text(),
-            registrant.Child("Address1").Text(),
+            registrant.Child(NamecheapFields.ContactEmail).Text(),
+            registrant.Child(NamecheapFields.ContactPhone).Text(),
+            registrant.Child(NamecheapFields.ContactAddress1).Text(),
             address2.Length == 0 ? null : address2,
-            registrant.Child("City").Text(),
-            registrant.Child("StateProvince").Text(),
-            registrant.Child("PostalCode").Text(),
-            registrant.Child("Country").Text());
+            registrant.Child(NamecheapFields.ContactCity).Text(),
+            registrant.Child(NamecheapFields.ContactState).Text(),
+            registrant.Child(NamecheapFields.ContactPostalCode).Text(),
+            registrant.Child(NamecheapFields.ContactCountry).Text());
     }
 }

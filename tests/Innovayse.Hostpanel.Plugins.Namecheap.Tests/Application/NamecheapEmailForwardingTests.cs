@@ -8,8 +8,9 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Application;
 
 /// <summary>
 /// The e-mail forwarding operations. Namecheap replaces all rules on every write, so a change keeps the rules it did
-/// not
-/// mean to touch; forwarding has no switch, so the switch is answered from the rules and the nameservers.
+/// not mean to touch; forwarding has no switch, so the switch is answered from the rules and the nameservers. The rules
+/// are read and written in the shape the Namecheap SDK documents: the result element <c>DomainEmailForwardingResult</c>
+/// and the destination in the <c>ForwardTo</c> attribute.
 /// </summary>
 public sealed class NamecheapEmailForwardingTests
 {
@@ -49,10 +50,39 @@ public sealed class NamecheapEmailForwardingTests
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         domain.Forwards.Select(rule => rule.Mailbox).Should().Equal("sales", "info", "support");
-        var form = harness.Server.Requests.Single(
-            request => request.Command == NamecheapCommands.DnsSetEmailForwarding).Form;
+        var form = harness.Server.Requests.Single(request => request.Command == NamecheapCommands.DnsSetEmailForwarding)
+            .Form;
         form["MailBox3"].Should().Be("support");
         form["ForwardTo3"].Should().Be("support@destination.test");
+    }
+
+    /// <summary>
+    /// The rules are read from the result element and the attributes Namecheap documents, so the destination is the
+    /// <c>ForwardTo</c> attribute and not the text of the element.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task AddRule_ReadsTheRulesFromTheDocumentedShape()
+    {
+        var (harness, domain) = WithRules();
+        harness.Server.ReplyTo(
+            NamecheapCommands.DnsGetEmailForwarding,
+            """
+            <?xml version="1.0"?><ApiResponse Status="OK" xmlns="http://api.namecheap.com/xml.response">
+            <CommandResponse Type="namecheap.domains.dns.getEmailForwarding">
+            <DomainEmailForwardingResult Domain="example.com">
+            <Forward mailbox="info" ForwardTo="user@destination.test" />
+            </DomainEmailForwardingResult></CommandResponse></ApiResponse>
+            """);
+
+        var result = await harness.Plugin.AddEmailForwardingRuleAsync(
+            Rule("support", "support@destination.test"),
+            CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        domain.Forwards.Select(rule => (rule.Mailbox, rule.ForwardTo)).Should().Equal(
+            ("info", "user@destination.test"),
+            ("support", "support@destination.test"));
     }
 
     /// <summary>A source that is a whole address is reduced to the mailbox, which is all Namecheap keeps.</summary>
@@ -113,10 +143,32 @@ public sealed class NamecheapEmailForwardingTests
             new RegistrarEmailForwardingRemovalContext(
                 NamecheapSamples.Connection(),
                 NamecheapSamples.Domain(),
-                "sales"), CancellationToken.None);
+                "sales"),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         domain.Forwards.Select(rule => rule.Mailbox).Should().Equal("info");
+    }
+
+    /// <summary>
+    /// A change on a domain that is not on Namecheap's nameservers is refused, and nothing is written: the account list
+    /// says so, so the rules are not even asked for.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Change_OnADomainWithCustomNameservers_IsRefused_AndNothingIsWritten()
+    {
+        var (harness, domain) = WithRules();
+        domain.OurDns = false;
+
+        var result = await harness.Plugin.AddEmailForwardingRuleAsync(
+            Rule("support", "support@destination.test"),
+            CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(RegistrarRefusalReason.Other);
+        harness.Server.CountOf(NamecheapCommands.DnsGetEmailForwarding).Should().Be(0);
+        harness.Server.CountOf(NamecheapCommands.DnsSetEmailForwarding).Should().Be(0);
     }
 
     /// <summary>

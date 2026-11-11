@@ -6,9 +6,9 @@ using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure;
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Architecture;
 
 /// <summary>
-/// The plugin layers point inward only: Infrastructure may use Application and Domain, Application may use
-/// Domain, and Domain uses neither. The scan reads the signatures of every type (base types, interfaces, fields,
-/// properties, method and constructor parameters and returns), which is where a dependency between layers shows.
+/// The plugin layers point inward only: Infrastructure may use Application and Domain, Application may use Domain, and
+/// Domain uses neither. The scan reads the signatures of every type (base types, interfaces, fields, properties, method
+/// and constructor parameters and returns), which is where a dependency between layers shows.
 /// </summary>
 public sealed class LayerDependencyTests
 {

@@ -12,9 +12,6 @@ public sealed record NamecheapReply(NamecheapFailure? Failure)
     /// <summary>Gets the reply of a command Namecheap carried out.</summary>
     public static NamecheapReply Accepted { get; } = new((NamecheapFailure?)null);
 
-    /// <summary>Gets a value indicating whether Namecheap did the work.</summary>
-    public bool IsAccepted => Failure is null;
-
     /// <summary>Builds the reply of a command Namecheap refused.</summary>
     /// <param name="failure">Why it refused.</param>
     /// <returns>The reply.</returns>

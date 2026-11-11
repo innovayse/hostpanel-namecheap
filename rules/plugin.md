@@ -22,7 +22,7 @@ src/Innovayse.Hostpanel.Plugins.<Name>/
     Enums/
   Application/       the entry point, the operation classes, and the ports
     Interfaces/      INamecheapApi and other ports
-  Infrastructure/    the client implementing the port, readers of the answers, wire shapes, names of commands and fields
+  Infrastructure/    the client implementing the port, readers of the answers, wire shapes, the API addresses and the names of commands and fields
     Configuration/
     Wire/
     Xml/
@@ -42,7 +42,7 @@ src/Innovayse.Hostpanel.Plugins.<Name>/
 
 ## The package
 
-A package is a folder with exactly these entries: the plugin assembly, `plugin.json`, `CHANGELOG.md` (the marketplace reads the release notes of the version from it), `screenshots/` (the images the marketplace shows), `assets/icon.svg` (the icon `plugin.json` names, a plain SVG with no script, no event handler and no external reference) and `LICENSE`. `scripts/package.sh <folder>` stages it from a Release build. Never copy the whole build output.
+A package is a folder with exactly these entries: the plugin assembly, `plugin.json`, `CHANGELOG.md` (the marketplace reads the release notes of the version from it), `screenshots/` (the images the marketplace shows), `assets/icon.svg` (the icon `plugin.json` names, a plain SVG with no script, no event handler and no external reference), `LICENSE` and `NOTICE` (the AGPL asks a derivative to keep the notice of the code it continues). `scripts/package.sh <folder>` stages it from a Release build. Never copy the whole build output.
 
 ## Signing
 

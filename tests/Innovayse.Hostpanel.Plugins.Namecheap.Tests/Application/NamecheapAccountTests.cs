@@ -9,31 +9,39 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Application;
 public sealed class NamecheapAccountTests
 {
     /// <summary>
-    /// A price list with prices for registration, transfer and renewal, one of them with more decimals than money has.
+    /// A price list in the shape Namecheap documents: the product type and the categories in lower case, a price for
+    /// one year repeated under each duration with the fee that goes with it, one price with more decimals than money
+    /// has, a product type of another kind and a category the SDK has no prices for.
     /// </summary>
     private const string PriceList = """
         <?xml version="1.0"?><ApiResponse xmlns="http://api.namecheap.com/xml.response" Status="OK"><CommandResponse>
-        <UserGetPricingResult><ProductType Name="DOMAIN">
-        <ProductCategory Name="REGISTER"><Product Name="com">
-        <Price Duration="1" DurationType="YEAR" Price="6.005" Currency="USD" />
-        <Price Duration="2" DurationType="YEAR" Price="12.00" Currency="USD" /></Product></ProductCategory>
-        <ProductCategory Name="RENEW"><Product Name="com">
+        <UserGetPricingResult><ProductType Name="domains">
+        <ProductCategory Name="register"><Product Name="com">
+        <Price Duration="1" DurationType="YEAR" Price="6.005" AdditionalCost="0.20" Currency="USD" />
+        <Price Duration="2" DurationType="YEAR" Price="6.005" AdditionalCost="0.20" Currency="USD" /></Product>
+        </ProductCategory>
+        <ProductCategory Name="renew"><Product Name="com">
         <Price Duration="1" DurationType="YEAR" Price="9.99" Currency="USD" /></Product><Product Name="net">
         <Price Duration="1" DurationType="YEAR" Price="11.50" Currency="USD" /></Product></ProductCategory>
-        <ProductCategory Name="TRANSFER"><Product Name="com">
-        <Price Duration="1" DurationType="YEAR" Price="7.25" Currency="USD" /></Product></ProductCategory>
-        <ProductCategory Name="REACTIVATE"><Product Name="com">
+        <ProductCategory Name="transfer"><Product Name="com">
+        <Price Duration="1" DurationType="YEAR" Price="7.25" AdditionalCost="0.20" Currency="USD" /></Product>
+        </ProductCategory>
+        <ProductCategory Name="reactivate"><Product Name="com">
         <Price Duration="1" DurationType="YEAR" Price="99.99" Currency="USD" /></Product></ProductCategory>
+        </ProductType>
+        <ProductType Name="sslcertificate"><ProductCategory Name="register"><Product Name="org">
+        <Price Duration="1" DurationType="YEAR" Price="500.00" Currency="USD" /></Product></ProductCategory>
         </ProductType></UserGetPricingResult></CommandResponse></ApiResponse>
         """;
 
     /// <summary>
-    /// The price list is read exactly as written: no rounding, one entry per top level domain, only the three kinds of
-    /// price.
+    /// The price list is read exactly as written and each period is priced as a whole: the years times the price of a
+    /// year plus its fee. Nothing is rounded, there is one entry per top level domain of domains, and only the three
+    /// kinds of price are read.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
-    public async Task Pricing_IsReadExactly_WithoutRounding()
+    public async Task Pricing_IsReadExactly_AndPricesTheWholePeriod()
     {
         var harness = new NamecheapHarness();
         harness.Server.RawReply = PriceList;
@@ -47,12 +55,27 @@ public sealed class NamecheapAccountTests
         list.Select(entry => entry.Tld).Should().Equal("com", "net");
         var com = list[0];
         com.Currency.Should().Be("USD");
-        com.Register[1].Should().Be(6.005m);
-        com.Register[2].Should().Be(12.00m);
-        com.Transfer[1].Should().Be(7.25m);
+        com.Register[1].Should().Be(6.205m);
+        com.Register[2].Should().Be(12.410m);
+        com.Transfer[1].Should().Be(7.45m);
         com.Renew[1].Should().Be(9.99m);
         list[1].Register.Should().BeEmpty();
         list[1].Renew[1].Should().Be(11.50m);
+    }
+
+    /// <summary>The fake account answers the documented shape too, so the price list is read end to end.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Pricing_OfTheFakeAccount_IsReadInTheDocumentedShape()
+    {
+        var harness = new NamecheapHarness();
+
+        var result = await harness.Plugin.GetTldPricingAsync(
+            new RegistrarPricingContext(NamecheapSamples.Connection()),
+            CancellationToken.None);
+
+        result.Value!.Single().Register[1].Should().Be(9.08m);
+        harness.Server.Requests.Single().Form["ProductType"].Should().Be("DOMAIN");
     }
 
     /// <summary>A price that cannot be read stops the whole list instead of being skipped.</summary>
@@ -63,9 +86,29 @@ public sealed class NamecheapAccountTests
         var harness = new NamecheapHarness();
         harness.Server.RawReply = """
             <?xml version="1.0"?><ApiResponse Status="OK"><CommandResponse><UserGetPricingResult>
-            <ProductType Name="DOMAIN"><ProductCategory Name="REGISTER"><Product Name="com">
+            <ProductType Name="domains"><ProductCategory Name="register"><Product Name="com">
             <Price Duration="1" DurationType="YEAR" Price="cheap" Currency="USD" /></Product></ProductCategory>
             </ProductType></UserGetPricingResult></CommandResponse></ApiResponse>
+            """;
+
+        var act = () => harness.Plugin.GetTldPricingAsync(
+            new RegistrarPricingContext(NamecheapSamples.Connection()),
+            CancellationToken.None);
+
+        await act.Should().ThrowAsync<NamecheapUnexpectedReplyException>();
+    }
+
+    /// <summary>A fee that cannot be read stops the whole list too: the period would be priced too low.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Pricing_WithAnUnreadableFee_Throws()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.RawReply = """
+            <?xml version="1.0"?><ApiResponse Status="OK"><CommandResponse><UserGetPricingResult>
+            <ProductType Name="domains"><ProductCategory Name="register"><Product Name="com">
+            <Price Duration="1" DurationType="YEAR" Price="8.88" AdditionalCost="n/a" Currency="USD" /></Product>
+            </ProductCategory></ProductType></UserGetPricingResult></CommandResponse></ApiResponse>
             """;
 
         var act = () => harness.Plugin.GetTldPricingAsync(
@@ -83,7 +126,7 @@ public sealed class NamecheapAccountTests
         var harness = new NamecheapHarness();
         harness.Server.RawReply = """
             <?xml version="1.0"?><ApiResponse Status="OK"><CommandResponse><UserGetPricingResult>
-            <ProductType Name="DOMAIN"><ProductCategory Name="REGISTER"><Product Name="com">
+            <ProductType Name="domains"><ProductCategory Name="register"><Product Name="com">
             <Price Duration="1" DurationType="YEAR" Price="8.88" /></Product></ProductCategory></ProductType>
             </UserGetPricingResult></CommandResponse></ApiResponse>
             """;
@@ -109,9 +152,8 @@ public sealed class NamecheapAccountTests
         domain.Registrant["OrganizationName"] = "Acme Example";
 
         var result = await harness.Plugin.GetWhoisAsync(
-            new RegistrarWhoisContext(
-                NamecheapSamples.Connection(),
-                NamecheapSamples.DomainName), CancellationToken.None);
+            new RegistrarWhoisContext(NamecheapSamples.Connection(), NamecheapSamples.DomainName),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         result.Value!.Registrar.Should().Be("Namecheap");
@@ -131,7 +173,8 @@ public sealed class NamecheapAccountTests
         var harness = new NamecheapHarness();
 
         var result = await harness.Plugin.GetWhoisAsync(
-            new RegistrarWhoisContext(NamecheapSamples.Connection(), "elsewhere.com"), CancellationToken.None);
+            new RegistrarWhoisContext(NamecheapSamples.Connection(), "elsewhere.com"),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
     }
@@ -163,14 +206,14 @@ public sealed class NamecheapAccountTests
         var harness = new NamecheapHarness();
 
         var result = await harness.Plugin.TestConnectionAsync(
-            new RegistrarTestConnectionContext(
-                NamecheapSamples.Connection("another-invented-key", null, false)), CancellationToken.None);
+            new RegistrarTestConnectionContext(NamecheapSamples.Connection("another-invented-key", null, false)),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelConnectionOutcome.AuthenticationFailed);
         result.Version.Should().BeNull();
         result.AccountCount.Should().BeNull();
-        harness.LoggedText.Should().NotContain(
-            FakeNamecheapServer.ErrorSentence).And.NotContain("another-invented-key");
+        harness.LoggedText.Should().NotContain(FakeNamecheapServer.ErrorSentence)
+            .And.NotContain("another-invented-key");
     }
 
     /// <summary>

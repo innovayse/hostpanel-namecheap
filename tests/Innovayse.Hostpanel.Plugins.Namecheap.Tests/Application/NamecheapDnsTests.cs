@@ -8,8 +8,8 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Application;
 
 /// <summary>
 /// The DNS operations. Namecheap replaces the whole zone on every write, so the tests prove that a change keeps every
-/// record it did not mean to touch, including the types the SDK has no value for, and that nothing is written when the
-/// zone could not be read.
+/// record it did not mean to touch, including the types the SDK has no value for, that a mail exchanger record is never
+/// dropped for want of the mail mode, and that nothing is written when the zone could not be read.
 /// </summary>
 public sealed class NamecheapDnsTests
 {
@@ -23,6 +23,14 @@ public sealed class NamecheapDnsTests
         domain.Hosts.Add(new NamecheapDnsHost("2", "@", "TXT", "v=spf1 -all", 1800, null));
         domain.Hosts.Add(new NamecheapDnsHost("3", "@", "CAA", "0 issue \"ca.example.test\"", 1800, null));
         return (harness, domain);
+    }
+
+    /// <summary>Builds the context that adds a record to the sample domain.</summary>
+    /// <param name="record">The record.</param>
+    /// <returns>The context.</returns>
+    private static RegistrarDnsRecordContext Adding(RegistrarDnsRecord record)
+    {
+        return new RegistrarDnsRecordContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), record);
     }
 
     /// <summary>
@@ -42,18 +50,33 @@ public sealed class NamecheapDnsTests
             ("2", RegistrarDnsRecordType.Txt, "@", "v=spf1 -all", 1800));
     }
 
+    /// <summary>
+    /// The zone of a domain on other nameservers is not Namecheap's to edit: reading it is refused, and the flag
+    /// Namecheap sets in its answer decides that, not an error number.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task GetRecords_OfADomainWithCustomNameservers_IsRefused()
+    {
+        var (harness, domain) = WithZone();
+        domain.OurDns = false;
+
+        var result = await harness.Plugin.GetDnsRecordsAsync(NamecheapSamples.DomainContext(), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(RegistrarRefusalReason.Other);
+    }
+
     /// <summary>A record is added to the zone without losing a record of a type the SDK does not know.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task AddRecord_KeepsEveryOtherRecord_IncludingUnknownTypes()
     {
         var (harness, domain) = WithZone();
-        var context = new RegistrarDnsRecordContext(
-            NamecheapSamples.Connection(),
-            NamecheapSamples.Domain(),
-            NamecheapSamples.ARecord("api", "192.0.2.30"));
 
-        var result = await harness.Plugin.AddDnsRecordAsync(context, CancellationToken.None);
+        var result = await harness.Plugin.AddDnsRecordAsync(
+            Adding(NamecheapSamples.ARecord("api", "192.0.2.30")),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         domain.Hosts.Select(host => (host.Name, host.Type, host.Address)).Should().Equal(
@@ -74,18 +97,102 @@ public sealed class NamecheapDnsTests
         var mx = new RegistrarDnsRecord(null, RegistrarDnsRecordType.Mx, "@", "mail.example.test", 300, 10);
         var noPriority = mx with { Priority = null };
 
-        var added = await harness.Plugin.AddDnsRecordAsync(
-            new RegistrarDnsRecordContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), mx),
-            CancellationToken.None);
+        var added = await harness.Plugin.AddDnsRecordAsync(Adding(mx), CancellationToken.None);
         var requestsAfterAdd = harness.Server.Requests.Count;
-        var refused = await harness.Plugin.AddDnsRecordAsync(
-            new RegistrarDnsRecordContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), noPriority),
-            CancellationToken.None);
+        var refused = await harness.Plugin.AddDnsRecordAsync(Adding(noPriority), CancellationToken.None);
 
         added.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         domain.Hosts.Single(host => host.Type == "MX").MxPref.Should().Be(10);
         refused.Reason.Should().Be(RegistrarRefusalReason.DnsRecordInvalid);
         harness.Server.Requests.Should().HaveCount(requestsAfterAdd);
+    }
+
+    /// <summary>
+    /// Namecheap drops a mail exchanger record without an error unless the mode of the zone is <c>MX</c>, so the write
+    /// that adds one carries that mode and the record is kept, whatever mode the zone was in.
+    /// </summary>
+    /// <param name="mode">The mail mode the zone was in.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData("NONE")]
+    [InlineData("FWD")]
+    [InlineData("MX")]
+    public async Task AddRecord_OfAnMxRecord_SendsTheMxMode_SoTheRecordIsNotDropped(string mode)
+    {
+        var (harness, domain) = WithZone();
+        domain.EmailType = mode;
+        var mx = new RegistrarDnsRecord(null, RegistrarDnsRecordType.Mx, "@", "mail.example.test", 300, 10);
+
+        var result = await harness.Plugin.AddDnsRecordAsync(Adding(mx), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        harness.Server.Requests.Single(request => request.Command == NamecheapCommands.DnsSetHosts)
+            .Form[NamecheapFields.EmailType].Should().Be("MX");
+        domain.EmailType.Should().Be("MX");
+        domain.Hosts.Select(host => host.Type).Should().Equal("A", "TXT", "CAA", "MX");
+    }
+
+    /// <summary>
+    /// A write that adds no mail exchanger record carries the mode the zone was read in, so a zone set to a mail
+    /// service stays on it, and a mail exchanger record the zone holds stays too.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task AddRecord_OfAnotherType_KeepsTheMailModeOfTheZone()
+    {
+        var (harness, domain) = WithZone();
+        domain.EmailType = "MX";
+        domain.Hosts.Add(new NamecheapDnsHost("4", "@", "MX", "mail.example.test", 300, 10));
+
+        var result = await harness.Plugin.AddDnsRecordAsync(
+            Adding(NamecheapSamples.ARecord("api", "192.0.2.30")),
+            CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        harness.Server.Requests.Single(request => request.Command == NamecheapCommands.DnsSetHosts)
+            .Form[NamecheapFields.EmailType].Should().Be("MX");
+        domain.Hosts.Should().Contain(host => host.Type == "MX" && host.MxPref == 10);
+    }
+
+    /// <summary>
+    /// A zone on a mail service keeps that mode when an address record is added: only an MX record moves it to the mode
+    /// that keeps MX records.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task AddRecord_OfAnAddressRecord_DoesNotMoveAZoneOffItsMailService()
+    {
+        var (harness, domain) = WithZone();
+        domain.EmailType = "GMAIL";
+
+        await harness.Plugin.AddDnsRecordAsync(
+            Adding(NamecheapSamples.ARecord("api", "192.0.2.30")),
+            CancellationToken.None);
+
+        domain.EmailType.Should().Be("GMAIL");
+        harness.Server.Requests.Single(request => request.Command == NamecheapCommands.DnsSetHosts)
+            .Form[NamecheapFields.EmailType].Should().Be("GMAIL");
+    }
+
+    /// <summary>Deleting a record in a zone on the MX mode keeps the mode and the mail exchanger record.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task DeleteRecord_InAZoneOnTheMxMode_KeepsTheMxRecord()
+    {
+        var (harness, domain) = WithZone();
+        domain.EmailType = "MX";
+        domain.Hosts.Add(new NamecheapDnsHost("4", "@", "MX", "mail.example.test", 300, 10));
+
+        var result = await harness.Plugin.DeleteDnsRecordAsync(
+            new RegistrarDnsRecordRemovalContext(
+                NamecheapSamples.Connection(),
+                NamecheapSamples.Domain(),
+                NamecheapSamples.ARecord()),
+            CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        domain.EmailType.Should().Be("MX");
+        domain.Hosts.Select(host => host.Type).Should().Equal("TXT", "CAA", "MX");
     }
 
     /// <summary>
@@ -99,12 +206,8 @@ public sealed class NamecheapDnsTests
         var srv = new RegistrarDnsRecord(null, RegistrarDnsRecordType.Srv, "_sip._tcp", "sip.example.test", 300, 10);
         var tooFast = NamecheapSamples.ARecord() with { Ttl = 10 };
 
-        var srvResult = await harness.Plugin.AddDnsRecordAsync(
-            new RegistrarDnsRecordContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), srv),
-            CancellationToken.None);
-        var ttlResult = await harness.Plugin.AddDnsRecordAsync(
-            new RegistrarDnsRecordContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), tooFast),
-            CancellationToken.None);
+        var srvResult = await harness.Plugin.AddDnsRecordAsync(Adding(srv), CancellationToken.None);
+        var ttlResult = await harness.Plugin.AddDnsRecordAsync(Adding(tooFast), CancellationToken.None);
 
         srvResult.Reason.Should().Be(RegistrarRefusalReason.DnsRecordInvalid);
         ttlResult.Reason.Should().Be(RegistrarRefusalReason.DnsRecordInvalid);
@@ -125,11 +228,12 @@ public sealed class NamecheapDnsTests
                 NamecheapSamples.Connection(),
                 NamecheapSamples.Domain(),
                 current,
-                updated), CancellationToken.None);
+                updated),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
-        domain.Hosts.Select(
-            host => host.Address).Should().Equal("192.0.2.99", "v=spf1 -all", "0 issue \"ca.example.test\"");
+        domain.Hosts.Select(host => host.Address)
+            .Should().Equal("192.0.2.99", "v=spf1 -all", "0 issue \"ca.example.test\"");
     }
 
     /// <summary>A record that is not there and was not already changed is not found, and nothing is written.</summary>
@@ -163,14 +267,15 @@ public sealed class NamecheapDnsTests
             new RegistrarDnsRecordRemovalContext(
                 NamecheapSamples.Connection(),
                 NamecheapSamples.Domain(),
-                NamecheapSamples.ARecord()), CancellationToken.None);
+                NamecheapSamples.ARecord()),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         domain.Hosts.Select(host => host.Type).Should().Equal("TXT", "CAA");
     }
 
     /// <summary>
-    /// When the zone cannot be read, because the domain is not on Namecheap's nameservers, nothing is written.
+    /// When the zone cannot be edited, because the domain is not on Namecheap's nameservers, nothing is written.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
@@ -180,10 +285,8 @@ public sealed class NamecheapDnsTests
         domain.OurDns = false;
 
         var result = await harness.Plugin.AddDnsRecordAsync(
-            new RegistrarDnsRecordContext(
-                NamecheapSamples.Connection(),
-                NamecheapSamples.Domain(),
-                NamecheapSamples.ARecord("api", "192.0.2.30")), CancellationToken.None);
+            Adding(NamecheapSamples.ARecord("api", "192.0.2.30")),
+            CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Refused);
         result.Reason.Should().Be(RegistrarRefusalReason.Other);
@@ -201,15 +304,14 @@ public sealed class NamecheapDnsTests
         var (harness, _) = WithZone();
         harness.Server.RawReply = """
             <?xml version="1.0"?><ApiResponse Status="OK"><CommandResponse>
-            <DomainDNSGetHostsResult Domain="example.com"><Host HostId="1" Name="www" Type="A" Address="192.0.2.10" />
+            <DomainDNSGetHostsResult Domain="example.com" IsUsingOurDNS="true">
+            <host HostId="1" Name="www" Type="A" Address="192.0.2.10" />
             </DomainDNSGetHostsResult></CommandResponse></ApiResponse>
             """;
 
         var act = () => harness.Plugin.AddDnsRecordAsync(
-            new RegistrarDnsRecordContext(
-                NamecheapSamples.Connection(),
-                NamecheapSamples.Domain(),
-                NamecheapSamples.ARecord("api", "192.0.2.30")), CancellationToken.None);
+            Adding(NamecheapSamples.ARecord("api", "192.0.2.30")),
+            CancellationToken.None);
 
         await act.Should().ThrowAsync<NamecheapUnexpectedReplyException>();
         harness.Server.CountOf(NamecheapCommands.DnsSetHosts).Should().Be(0);

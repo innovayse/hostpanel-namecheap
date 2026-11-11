@@ -1,9 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Domain.Enums;
 
 /// <summary>
-/// Why Namecheap did not do what a command asked, in the plugin's own terms. The application layer turns a value into
-/// the
-/// SDK's outcome or refusal reason; Namecheap's sentence is never kept.
+/// Why Namecheap refused a command, in the plugin's own terms. Only the refusals Namecheap documents are listed; any
+/// other error number is an unknown outcome and raises an exception instead. The application layer turns a value into
+/// the SDK's outcome or refusal reason, and Namecheap's sentence is never kept.
 /// </summary>
 public enum NamecheapFailure
 {
@@ -25,12 +25,6 @@ public enum NamecheapFailure
     /// <summary>A DNS record was rejected, for example because the zone is full.</summary>
     DnsRecordInvalid = 6,
 
-    /// <summary>The account balance is too low to pay for the purchase.</summary>
-    InsufficientFunds = 7,
-
     /// <summary>The credentials, the user or the calling address are not allowed to do this.</summary>
-    AccessDenied = 8,
-
-    /// <summary>Namecheap refused for a reason none of the other values describes.</summary>
-    Other = 9,
+    AccessDenied = 7,
 }

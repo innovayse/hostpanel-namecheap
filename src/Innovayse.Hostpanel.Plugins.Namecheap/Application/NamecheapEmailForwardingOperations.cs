@@ -8,10 +8,8 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Application;
 
 /// <summary>
 /// The e-mail forwarding operations. Namecheap has no switch for forwarding: it is on whenever rules exist, and it
-/// works
-/// only for a domain on Namecheap's own nameservers. Like the zone, the rules are replaced as a whole, so a change
-/// reads
-/// the rules, edits the list in memory and writes it back.
+/// works only for a domain on Namecheap's own nameservers. Like the zone, the rules are replaced as a whole, so a
+/// change reads the rules, edits the list in memory and writes it back.
 /// </summary>
 internal sealed class NamecheapEmailForwardingOperations
 {
@@ -27,8 +25,7 @@ internal sealed class NamecheapEmailForwardingOperations
 
     /// <summary>
     /// Switches forwarding. Switching off removes every rule. Switching on needs no call, so it is answered from what
-    /// the
-    /// account shows: forwarding is available when the domain uses Namecheap's nameservers, and refused otherwise.
+    /// the account shows: forwarding is available when the domain uses Namecheap's nameservers, and refused otherwise.
     /// </summary>
     /// <param name="context">The account, the domain and the wanted state.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -55,23 +52,27 @@ internal sealed class NamecheapEmailForwardingOperations
                 ct);
         }
 
-        return NamecheapTargets.ActionAsync(context.Connection, context.Domain.Name, async (connection, domain) =>
-        {
-            var listed = await _api.FindDomainAsync(connection, domain, ct);
-            if (listed.Failure is { } failure)
+        return NamecheapTargets.ActionAsync(
+            _api,
+            context.Connection,
+            context.Domain.Name,
+            async (connection, domain) =>
             {
-                return NamecheapOutcomes.ActionFailure(failure);
-            }
+                var listed = await _api.FindDomainAsync(connection, domain, ct);
+                if (listed.Failure is { } failure)
+                {
+                    return NamecheapOutcomes.ActionFailure(failure);
+                }
 
-            if (listed.Value is not { } current)
-            {
-                return OperationResult<RegistrarRefusalReason>.NotFound();
-            }
+                if (listed.Value is not { } current)
+                {
+                    return OperationResult<RegistrarRefusalReason>.NotFound();
+                }
 
-            return current.IsOurDns
-                ? OperationResult<RegistrarRefusalReason>.AlreadyDone()
-                : NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.Other);
-        });
+                return current.IsOurDns
+                    ? OperationResult<RegistrarRefusalReason>.AlreadyDone()
+                    : NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.Other);
+            });
     }
 
     /// <summary>Adds a rule. A rule for the same mailbox is replaced, as the host's own provider did.</summary>
@@ -158,7 +159,9 @@ internal sealed class NamecheapEmailForwardingOperations
     }
 
     /// <summary>
-    /// Reads the rules, lets a change edit the list, and writes the list back when the change asks for it.
+    /// Reads the rules, lets a change edit the list, and writes the list back when the change asks for it. The domain
+    /// is looked up first: forwarding works only on Namecheap's own nameservers, and the account list says so, where
+    /// the answer to the rules does not.
     /// </summary>
     /// <param name="connection">The account as the host saved it.</param>
     /// <param name="domain">The domain.</param>
@@ -173,22 +176,42 @@ internal sealed class NamecheapEmailForwardingOperations
         Func<List<NamecheapEmailForward>, OperationResult<RegistrarRefusalReason>?> change,
         CancellationToken ct)
     {
-        return NamecheapTargets.ActionAsync(connection, domain.Name, async (credentials, name) =>
-        {
-            var current = await _api.GetEmailForwardsAsync(credentials, name, ct);
-            if (current.Failure is { } failure)
+        return NamecheapTargets.ActionAsync(
+            _api,
+            connection,
+            domain.Name,
+            async (credentials, name) =>
             {
-                return NamecheapOutcomes.ActionFailure(failure);
-            }
+                var listed = await _api.FindDomainAsync(credentials, name, ct);
+                if (listed.Failure is { } listFailure)
+                {
+                    return NamecheapOutcomes.ActionFailure(listFailure);
+                }
 
-            var rules = current.Require().ToList();
-            var settled = change(rules);
-            if (settled is not null)
-            {
-                return settled;
-            }
+                if (listed.Value is not { } held)
+                {
+                    return OperationResult<RegistrarRefusalReason>.NotFound();
+                }
 
-            return NamecheapOutcomes.ActionResult(await _api.SetEmailForwardsAsync(credentials, name, rules, ct));
-        });
+                if (!held.IsOurDns)
+                {
+                    return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.Other);
+                }
+
+                var current = await _api.GetEmailForwardsAsync(credentials, name, ct);
+                if (current.Failure is { } failure)
+                {
+                    return NamecheapOutcomes.ActionFailure(failure);
+                }
+
+                var rules = current.Require().ToList();
+                var settled = change(rules);
+                if (settled is not null)
+                {
+                    return settled;
+                }
+
+                return NamecheapOutcomes.ActionResult(await _api.SetEmailForwardsAsync(credentials, name, rules, ct));
+            });
     }
 }

@@ -8,15 +8,13 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Fixtures;
 
 /// <summary>
 /// A fake Namecheap account at the HTTP boundary. It keeps the state of a real account (the domains it holds, their
-/// settings and the transfers under way), answers the commands the plugin sends the way Namecheap's published examples
-/// do,
-/// and records every request. It is the only thing the tests fake: the plugin and its client are the real code.
+/// settings and the transfers under way), answers the commands the plugin sends in the shapes Namecheap documents (the
+/// element and attribute names of its published responses, a price quoted per year, a transfer list filtered by its
+/// type with a free text status), and records every request. It is the only thing the tests fake: the plugin and its
+/// client are the real code.
 /// </summary>
 public sealed class FakeNamecheapServer : HttpMessageHandler
 {
-    /// <summary>The moment the fake account considers it is, so expiry dates do not depend on the clock.</summary>
-    public static readonly DateTime Today = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-
     /// <summary>
     /// The sentence the fake puts in every error. It names a domain, as Namecheap's do, so a test can prove it never
     /// leaks.
@@ -25,6 +23,32 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
 
     /// <summary>The format Namecheap lists dates in.</summary>
     private const string DateFormat = "MM/dd/yyyy";
+
+    /// <summary>The envelope namespace of a real answer.</summary>
+    private const string Namespace = "http://api.namecheap.com/xml.response";
+
+    /// <summary>The mail mode under which a zone keeps mail exchanger records.</summary>
+    private const string MxMode = "MX";
+
+    /// <summary>The number of the error for a domain the account does not hold.</summary>
+    private const string NotFoundNumber = "2019166";
+
+    /// <summary>The number of the error for a user that is not allowed to call the API.</summary>
+    private const string AuthenticationNumber = "1011102";
+
+    /// <summary>
+    /// The price list the fake answers when a test scripts none: a price for one year with its fee, as Namecheap quotes
+    /// it.
+    /// </summary>
+    private const string DefaultPricing =
+        "<UserGetPricingResult><ProductType Name=\"domains\"><ProductCategory Name=\"register\">"
+        + "<Product Name=\"com\">"
+        + "<Price Duration=\"1\" DurationType=\"YEAR\" Price=\"8.88\" PricingType=\"MULTIPLE\" "
+        + "AdditionalCost=\"0.20\" Currency=\"USD\" />"
+        + "</Product></ProductCategory></ProductType></UserGetPricingResult>";
+
+    /// <summary>The moment the fake account considers it is, so expiry dates do not depend on the clock.</summary>
+    public static readonly DateTime Today = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     /// <summary>The fields of a contact, by their Namecheap names.</summary>
     private static readonly string[] ContactFields =
@@ -42,17 +66,17 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
         "Country",
     ];
 
-    /// <summary>The envelope namespace of a real answer.</summary>
-    private const string Namespace = "http://api.namecheap.com/xml.response";
-
     /// <summary>The domains the account holds, by lower case name.</summary>
     private readonly Dictionary<string, FakeDomain> _domains = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The incoming transfers: the domain name and the status Namecheap lists.</summary>
-    private readonly List<(string Name, string Status)> _transfers = [];
+    /// <summary>The incoming transfers: the domain name and the type of list Namecheap files each under.</summary>
+    private readonly List<(string Name, string ListType)> _transfers = [];
 
     /// <summary>The errors scripted for a command, by command name.</summary>
     private readonly Dictionary<string, string> _errors = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The bodies scripted to answer the next request for a command, by command name.</summary>
+    private readonly Dictionary<string, string> _scripted = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The requests received, in order.</summary>
     private readonly List<RecordedRequest> _requests = [];
@@ -110,6 +134,16 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
         _requiredKey = key;
     }
 
+    /// <summary>
+    /// Scripts the body that answers the next request for a command; the request after it is answered normally.
+    /// </summary>
+    /// <param name="command">The command name.</param>
+    /// <param name="body">The body of the answer.</param>
+    public void ReplyTo(string command, string body)
+    {
+        _scripted[command] = body;
+    }
+
     /// <summary>Makes a command answer an error.</summary>
     /// <param name="command">The command name.</param>
     /// <param name="number">The error number.</param>
@@ -131,10 +165,12 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
 
     /// <summary>Adds an incoming transfer to the list.</summary>
     /// <param name="name">The domain name.</param>
-    /// <param name="status">The status Namecheap lists, for example <c>INPROGRESS</c>.</param>
-    public void AddTransfer(string name, string status)
+    /// <param name="listType">
+    /// The type of transfer list Namecheap files it under: <c>INPROGRESS</c>, <c>CANCELLED</c> or <c>COMPLETED</c>.
+    /// </param>
+    public void AddTransfer(string name, string listType)
     {
-        _transfers.Add((name, status));
+        _transfers.Add((name, listType));
     }
 
     /// <summary>Counts the requests that carried a command.</summary>
@@ -160,7 +196,9 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
             throw new HttpRequestException("The fake Namecheap server is down.");
         }
 
-        var text = RawReply ?? Answer(recorded.Form);
+        var text = _scripted.Remove(recorded.Command, out var scripted)
+            ? scripted
+            : RawReply ?? Answer(recorded.Form);
         RawReply = null;
         return new HttpResponseMessage(Status) { Content = new StringContent(text, Encoding.UTF8, "text/xml") };
     }
@@ -224,7 +262,7 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
         var command = form.GetValueOrDefault("Command", string.Empty);
         if (_requiredKey is not null && form.GetValueOrDefault("ApiKey") != _requiredKey)
         {
-            return Error("1011102");
+            return Error(AuthenticationNumber);
         }
 
         if (_errors.TryGetValue(command, out var scripted))
@@ -232,45 +270,37 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
             return Error(scripted);
         }
 
-        var name = form.GetValueOrDefault(
-            "DomainName") ?? string.Concat(form.GetValueOrDefault("SLD"), ".", form.GetValueOrDefault("TLD"));
+        var name = form.GetValueOrDefault("DomainName")
+            ?? string.Concat(form.GetValueOrDefault("SLD"), ".", form.GetValueOrDefault("TLD"));
         _domains.TryGetValue(name, out var domain);
 
         return command.ToLowerInvariant() switch
         {
             "namecheap.domains.check" => Check(form.GetValueOrDefault("DomainList") ?? string.Empty),
             "namecheap.domains.getlist" => ListDomains(form),
-            "namecheap.domains.getinfo" => domain is null ? Error("2019166") : Info(domain),
+            "namecheap.domains.getinfo" => domain is null ? Error(NotFoundNumber) : Info(domain),
             "namecheap.domains.create" => Create(form),
             "namecheap.domains.transfer.create" => TransferCreate(form),
             "namecheap.domains.transfer.getlist" => TransferList(form),
-            "namecheap.domains.renew" => domain is null ? Error("2016166") : Renew(domain, form),
-            "namecheap.domains.setregistrarlock" => domain is null ? Error("2019166") : ChangeLock(domain, form),
-            "namecheap.domains.getcontacts" => domain is null ? Error("2019166") : Contacts(domain),
-            "namecheap.domains.setcontacts" => domain is null ? Error("2019166") : SetContacts(domain, form),
-            "namecheap.domains.dns.getlist" => domain is null ? Error("2019166") : Nameservers(domain),
-            "namecheap.domains.dns.setcustom" => domain is null ? Error("2019166") : SetCustom(domain, form),
-            "namecheap.domains.dns.setdefault" => domain is null ? Error("2019166") : SetDefault(domain),
-            "namecheap.domains.dns.gethosts" => domain is null ? Error(
-                "2019166") : domain.OurDns ? Hosts(domain) : Error("2030288"),
-            "namecheap.domains.dns.sethosts" => domain is null ? Error(
-                "2019166") : domain.OurDns ? SetHosts(domain, form) : Error("2030288"),
-            "namecheap.domains.dns.getemailforwarding" => domain is null ? Error(
-                "2019166") : domain.OurDns ? Forwards(domain) : Error("2030288"),
-            "namecheap.domains.dns.setemailforwarding" => domain is null ? Error(
-                "2019166") : domain.OurDns ? SetForwards(domain, form) : Error("2030288"),
+            "namecheap.domains.renew" => domain is null ? Error(NotFoundNumber) : Renew(domain, form),
+            "namecheap.domains.setregistrarlock" => domain is null ? Error(NotFoundNumber) : ChangeLock(domain, form),
+            "namecheap.domains.getcontacts" => domain is null ? Error(NotFoundNumber) : Contacts(domain),
+            "namecheap.domains.setcontacts" => domain is null ? Error(NotFoundNumber) : SetContacts(domain, form),
+            "namecheap.domains.dns.getlist" => domain is null ? Error(NotFoundNumber) : Nameservers(domain),
+            "namecheap.domains.dns.setcustom" => domain is null ? Error(NotFoundNumber) : SetCustom(domain, form),
+            "namecheap.domains.dns.setdefault" => domain is null ? Error(NotFoundNumber) : SetDefault(domain),
+            "namecheap.domains.dns.gethosts" => domain is null ? Error(NotFoundNumber) : Hosts(domain),
+            "namecheap.domains.dns.sethosts" => domain is null ? Error(NotFoundNumber) : SetHosts(domain, form),
+            "namecheap.domains.dns.getemailforwarding" => domain is null ? Error(NotFoundNumber) : Forwards(domain),
+            "namecheap.domains.dns.setemailforwarding" => domain is null
+                ? Error(NotFoundNumber)
+                : SetForwards(domain, form),
             "namecheap.whoisguard.enable" => Privacy(form, enable: true),
             "namecheap.whoisguard.disable" => Privacy(form, enable: false),
             "namecheap.users.getpricing" => Ok(command, DefaultPricing),
-            _ => Error("1010104"),
+            _ => throw new NotSupportedException($"The fake account does not answer the command '{command}'."),
         };
     }
-
-    /// <summary>The price list the fake answers when a test scripts none.</summary>
-    private const string DefaultPricing =
-        "<UserGetPricingResult><ProductType Name=\"DOMAIN\"><ProductCategory Name=\"REGISTER\"><Product Name=\"com\">"
-        + "<Price Duration=\"1\" DurationType=\"YEAR\" Price=\"8.88\" Currency=\"USD\" />"
-        + "</Product></ProductCategory></ProductType></UserGetPricingResult>";
 
     /// <summary>Answers an availability check.</summary>
     /// <param name="name">The name asked about.</param>
@@ -381,24 +411,46 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
         _transfers.Add((name, "INPROGRESS"));
         return Ok(
             "namecheap.domains.transfer.create",
-            $"<DomainTransferCreateResult Domainname=\"{Esc(name)}\" Transfer=\"true\" "
-                + $"TransferID=\"{_transfers.Count}\" />");
+            $"<DomainTransferCreateResult DomainName=\"{Esc(name)}\" Transfer=\"true\" "
+                + $"TransferID=\"{_transfers.Count}\" StatusID=\"5\" OrderID=\"9001\" />");
     }
 
-    /// <summary>Answers a page of the transfer list.</summary>
+    /// <summary>
+    /// Answers a page of the transfer list. Like Namecheap it filters by the type of list asked for, all of them by
+    /// default, and describes each entry in free text that says nothing a program should read.
+    /// </summary>
     /// <param name="form">The request fields.</param>
     /// <returns>The answer.</returns>
     private string TransferList(IReadOnlyDictionary<string, string> form)
     {
         var term = form.GetValueOrDefault("SearchTerm") ?? string.Empty;
-        var matching = _transfers.Where(
-            transfer => transfer.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+        var listType = form.GetValueOrDefault("ListType") ?? "ALL";
+        var matching = _transfers
+            .Where(transfer => transfer.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .Where(transfer => listType == "ALL" || transfer.ListType == listType)
+            .ToList();
         var entries = matching.Select((transfer, index) =>
-            $"<Transfer ID=\"{index + 1}\" Domainname=\"{Esc(transfer.Name)}\" Status=\"{transfer.Status}\" />");
+            $"<Transfer TransferID=\"{index + 1}\" DomainName=\"{Esc(transfer.Name)}\" "
+                + $"User=\"{Esc(NamecheapSamples.ApiUser)}\" TransferDate=\"{Format(Today)}\" "
+                + $"OrderID=\"{9000 + index}\" StatusID=\"{StatusIdOf(transfer.ListType)}\" "
+                + "Status=\"Waiting for the losing registrar\" />");
         return Ok(
             "namecheap.domains.transfer.getList",
             $"<TransferGetListResult>{string.Concat(entries)}</TransferGetListResult><Paging>"
                 + $"<TotalItems>{matching.Count}</TotalItems></Paging>");
+    }
+
+    /// <summary>Gives the numeric status Namecheap shows for a transfer under a type of list.</summary>
+    /// <param name="listType">The type of list.</param>
+    /// <returns>A number that carries no meaning the plugin may read.</returns>
+    private static int StatusIdOf(string listType)
+    {
+        return listType switch
+        {
+            "INPROGRESS" => 5,
+            "CANCELLED" => 7,
+            _ => 20,
+        };
     }
 
     /// <summary>Answers a renewal.</summary>
@@ -499,26 +551,38 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
     /// <returns>The answer.</returns>
     private string Hosts(FakeDomain domain)
     {
-        var hosts = string.Concat(domain.Hosts.Select(host =>
-            $"<Host HostId=\"{Esc(host.Id)}\" Name=\"{Esc(host.Name)}\" Type=\"{Esc(host.Type)}\" "
-                + $"Address=\"{Esc(host.Address)}\" MXPref=\"{host.MxPref ?? 10}\" TTL=\"{host.Ttl}\" />"));
+        // A domain on other nameservers answers OK with the flag off and no records, as the published examples show.
+        var hosts = domain.OurDns
+            ? string.Concat(domain.Hosts.Select(host =>
+                $"<host HostId=\"{Esc(host.Id)}\" Name=\"{Esc(host.Name)}\" Type=\"{Esc(host.Type)}\" "
+                    + $"Address=\"{Esc(host.Address)}\" MXPref=\"{host.MxPref ?? 10}\" TTL=\"{host.Ttl}\" />"))
+            : string.Empty;
         return Ok(
             "namecheap.domains.dns.getHosts",
-            $"<DomainDNSGetHostsResult Domain=\"{Esc(domain.Name)}\" "
-                + $"IsUsingOurDNS=\"true\">{hosts}</DomainDNSGetHostsResult>");
+            $"<DomainDNSGetHostsResult Domain=\"{Esc(domain.Name)}\" EmailType=\"{Esc(domain.EmailType)}\" "
+                + $"IsUsingOurDNS=\"{(domain.OurDns ? "true" : "false")}\">{hosts}</DomainDNSGetHostsResult>");
     }
 
-    /// <summary>Answers a change of the whole zone.</summary>
+    /// <summary>
+    /// Answers a change of the whole zone. Like Namecheap it keeps the mail mode when none is sent, and drops mail
+    /// exchanger records unless the mode that results is <c>MX</c>.
+    /// </summary>
     /// <param name="domain">The domain.</param>
     /// <param name="form">The request fields.</param>
     /// <returns>The answer.</returns>
     private string SetHosts(FakeDomain domain, IReadOnlyDictionary<string, string> form)
     {
+        domain.EmailType = form.GetValueOrDefault("EmailType") ?? domain.EmailType;
         var count = CountNumbered(form, "HostName");
         domain.Hosts.Clear();
         for (var number = 1; number <= count; number++)
         {
             var suffix = number.ToString(CultureInfo.InvariantCulture);
+            if (form["RecordType" + suffix] == "MX" && domain.EmailType != MxMode)
+            {
+                continue;
+            }
+
             int? pref = form.TryGetValue(
                 "MXPref" + suffix,
                 out var text) ? int.Parse(text, CultureInfo.InvariantCulture) : null;
@@ -533,7 +597,8 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
 
         return Ok(
             "namecheap.domains.dns.setHosts",
-            $"<DomainDNSSetHostsResult Domain=\"{Esc(domain.Name)}\" IsSuccess=\"true\" />");
+            $"<DomainDNSSetHostsResult Domain=\"{Esc(domain.Name)}\" EmailType=\"{Esc(domain.EmailType)}\" "
+                + "IsSuccess=\"true\" />");
     }
 
     /// <summary>Answers a request for the forwarding rules.</summary>
@@ -543,11 +608,10 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
     {
         var rules = string.Concat(
             domain.Forwards.Select(
-                rule => $"<Forward mailbox=\"{Esc(rule.Mailbox)}\">{Esc(rule.ForwardTo)}</Forward>"));
+                rule => $"<Forward mailbox=\"{Esc(rule.Mailbox)}\" ForwardTo=\"{Esc(rule.ForwardTo)}\" />"));
         return Ok(
             "namecheap.domains.dns.getEmailForwarding",
-            $"<DomainDNSGetEmailForwardingResult Domain=\"{Esc(domain.Name)}\">{rules}"
-                + "</DomainDNSGetEmailForwardingResult>");
+            $"<DomainEmailForwardingResult Domain=\"{Esc(domain.Name)}\">{rules}</DomainEmailForwardingResult>");
     }
 
     /// <summary>Answers a change of the forwarding rules.</summary>
@@ -566,7 +630,7 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
 
         return Ok(
             "namecheap.domains.dns.setEmailForwarding",
-            $"<DomainDNSSetEmailForwardingResult Domain=\"{Esc(domain.Name)}\" IsSuccess=\"true\" />");
+            $"<DomainEmailForwardingResult Domain=\"{Esc(domain.Name)}\" IsSuccess=\"true\" />");
     }
 
     /// <summary>Answers a privacy switch.</summary>

@@ -5,9 +5,8 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 
 /// <summary>
 /// One host record of a Namecheap zone. Namecheap replaces the whole zone on every write, so the plugin keeps the
-/// record
-/// type as the text Namecheap sent: a record of a type the SDK has no value for (CAA, URL redirects) is written back
-/// unchanged instead of being dropped.
+/// record type as the text Namecheap sent: a record of a type the SDK has no value for (CAA, URL redirects) is written
+/// back unchanged instead of being dropped.
 /// </summary>
 /// <param name="Id">
 /// The id Namecheap gave the record, or <see langword="null"/> for a record that is not written yet.

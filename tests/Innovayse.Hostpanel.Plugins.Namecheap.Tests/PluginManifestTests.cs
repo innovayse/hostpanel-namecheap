@@ -12,8 +12,7 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests;
 /// <summary>
 /// Tests for <c>plugin.json</c>, read the way the host reads it: the SDK's <see cref="PluginManifest"/> with
 /// case-insensitive names and camel case enum names. They pin what an installation relies on: the plugin id, the type,
-/// the
-/// capabilities that must agree with the interfaces the class implements, and the settings the host maps to the
+/// the capabilities that must agree with the interfaces the class implements, and the settings the host maps to the
 /// account.
 /// </summary>
 public sealed partial class PluginManifestTests
@@ -176,8 +175,8 @@ public sealed partial class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest names an icon inside the package, a hex colour for the fallback block, and the icon file ships
-    /// and is a plain SVG: an <c>svg</c> root, no script, no event handler and no reference outside the document.
+    /// The manifest names an icon inside the package, a hex colour for the fallback block, and the icon file ships and
+    /// is a plain SVG: an <c>svg</c> root, no script, no event handler and no reference outside the document.
     /// </summary>
     [Fact]
     public void Manifest_IconIsAPlainSvgInsideThePackage()

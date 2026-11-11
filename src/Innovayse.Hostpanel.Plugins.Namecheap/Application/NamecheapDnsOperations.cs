@@ -8,10 +8,9 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Application;
 
 /// <summary>
 /// The DNS operations of a domain on Namecheap's own nameservers. Namecheap replaces the whole zone on every write, so
-/// a
-/// change reads the zone, changes the list in memory and writes the list back. A record the SDK has no type for stays
-/// in
-/// the list untouched. When the zone cannot be read nothing is written.
+/// a change reads the zone, changes the list in memory and writes the list back. A record the SDK has no type for stays
+/// in the list untouched. When the zone cannot be read nothing is written. A zone keeps mail exchanger records only in
+/// the mail mode <c>MX</c>, so a write that adds one carries that mode and any other write carries the mode it read.
 /// </summary>
 internal sealed class NamecheapDnsOperations
 {
@@ -34,6 +33,7 @@ internal sealed class NamecheapDnsOperations
         CancellationToken ct)
     {
         return NamecheapTargets.ValueAsync<IReadOnlyList<RegistrarDnsRecord>>(
+            _api,
             context.Connection,
             context.Domain.Name,
             async (connection, domain) =>
@@ -44,7 +44,14 @@ internal sealed class NamecheapDnsOperations
                     return NamecheapOutcomes.ValueFailure<IReadOnlyList<RegistrarDnsRecord>>(failure);
                 }
 
-                IReadOnlyList<RegistrarDnsRecord> records = reply.Require()
+                var zone = reply.Require();
+                if (!zone.IsUsingOurDns)
+                {
+                    return NamecheapOutcomes.ValueRefused<IReadOnlyList<RegistrarDnsRecord>>(
+                        RegistrarRefusalReason.Other);
+                }
+
+                IReadOnlyList<RegistrarDnsRecord> records = zone.Hosts
                     .Select(host => host.ToRecord())
                     .OfType<RegistrarDnsRecord>()
                     .ToList();
@@ -69,6 +76,7 @@ internal sealed class NamecheapDnsOperations
         return ModifyAsync(
             context.Connection,
             context.Domain,
+            host.IsMx,
             hosts =>
             {
                 if (hosts.Any(existing => existing.Matches(context.Record)))
@@ -99,6 +107,7 @@ internal sealed class NamecheapDnsOperations
         return ModifyAsync(
             context.Connection,
             context.Domain,
+            updated.IsMx,
             hosts =>
             {
                 var index = hosts.FindIndex(host => host.Matches(context.Current));
@@ -133,6 +142,7 @@ internal sealed class NamecheapDnsOperations
         return ModifyAsync(
             context.Connection,
             context.Domain,
+            false,
             hosts => hosts.RemoveAll(host => host.Matches(context.Record)) == 0
                 ? OperationResult<RegistrarRefusalReason>.AlreadyDone()
                 : null,
@@ -141,8 +151,7 @@ internal sealed class NamecheapDnsOperations
 
     /// <summary>
     /// Switches DNS hosting of a domain. Switching on delegates the domain to Namecheap's nameservers. Namecheap has no
-    /// call
-    /// that switches hosting off; the nameservers are changed with the nameserver operation instead.
+    /// call that switches hosting off; the nameservers are changed with the nameserver operation instead.
     /// </summary>
     /// <param name="context">The account, the domain and the wanted state.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -151,28 +160,32 @@ internal sealed class NamecheapDnsOperations
         RegistrarFlagContext context,
         CancellationToken ct)
     {
-        return NamecheapTargets.ActionAsync(context.Connection, context.Domain.Name, async (connection, domain) =>
-        {
-            var listed = await _api.FindDomainAsync(connection, domain, ct);
-            if (listed.Failure is { } failure)
+        return NamecheapTargets.ActionAsync(
+            _api,
+            context.Connection,
+            context.Domain.Name,
+            async (connection, domain) =>
             {
-                return NamecheapOutcomes.ActionFailure(failure);
-            }
+                var listed = await _api.FindDomainAsync(connection, domain, ct);
+                if (listed.Failure is { } failure)
+                {
+                    return NamecheapOutcomes.ActionFailure(failure);
+                }
 
-            if (listed.Value is not { } current)
-            {
-                return OperationResult<RegistrarRefusalReason>.NotFound();
-            }
+                if (listed.Value is not { } current)
+                {
+                    return OperationResult<RegistrarRefusalReason>.NotFound();
+                }
 
-            if (current.IsOurDns == context.Enabled)
-            {
-                return OperationResult<RegistrarRefusalReason>.AlreadyDone();
-            }
+                if (current.IsOurDns == context.Enabled)
+                {
+                    return OperationResult<RegistrarRefusalReason>.AlreadyDone();
+                }
 
-            return context.Enabled
-                ? NamecheapOutcomes.ActionResult(await _api.UseDefaultNameserversAsync(connection, domain, ct))
-                : OperationResult<RegistrarRefusalReason>.NotSupported();
-        });
+                return context.Enabled
+                    ? NamecheapOutcomes.ActionResult(await _api.UseDefaultNameserversAsync(connection, domain, ct))
+                    : OperationResult<RegistrarRefusalReason>.NotSupported();
+            });
     }
 
     /// <summary>
@@ -180,6 +193,7 @@ internal sealed class NamecheapDnsOperations
     /// </summary>
     /// <param name="connection">The account as the host saved it.</param>
     /// <param name="domain">The domain.</param>
+    /// <param name="addsMx">Whether the change puts a mail exchanger record in the zone.</param>
     /// <param name="change">
     /// Edits the list in place; answers a result when nothing needs to be written, otherwise <see langword="null"/>.
     /// </param>
@@ -188,25 +202,37 @@ internal sealed class NamecheapDnsOperations
     private Task<OperationResult<RegistrarRefusalReason>> ModifyAsync(
         RegistrarConnection connection,
         RegistrarDomain domain,
+        bool addsMx,
         Func<List<NamecheapDnsHost>, OperationResult<RegistrarRefusalReason>?> change,
         CancellationToken ct)
     {
-        return NamecheapTargets.ActionAsync(connection, domain.Name, async (credentials, name) =>
-        {
-            var current = await _api.GetHostsAsync(credentials, name, ct);
-            if (current.Failure is { } failure)
+        return NamecheapTargets.ActionAsync(
+            _api,
+            connection,
+            domain.Name,
+            async (credentials, name) =>
             {
-                return NamecheapOutcomes.ActionFailure(failure);
-            }
+                var current = await _api.GetHostsAsync(credentials, name, ct);
+                if (current.Failure is { } failure)
+                {
+                    return NamecheapOutcomes.ActionFailure(failure);
+                }
 
-            var hosts = current.Require().ToList();
-            var settled = change(hosts);
-            if (settled is not null)
-            {
-                return settled;
-            }
+                var zone = current.Require();
+                if (!zone.IsUsingOurDns)
+                {
+                    return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.Other);
+                }
 
-            return NamecheapOutcomes.ActionResult(await _api.SetHostsAsync(credentials, name, hosts, ct));
-        });
+                var hosts = zone.Hosts.ToList();
+                var settled = change(hosts);
+                if (settled is not null)
+                {
+                    return settled;
+                }
+
+                return NamecheapOutcomes.ActionResult(
+                    await _api.SetHostsAsync(credentials, name, zone.Edited(hosts, addsMx), ct));
+            });
     }
 }

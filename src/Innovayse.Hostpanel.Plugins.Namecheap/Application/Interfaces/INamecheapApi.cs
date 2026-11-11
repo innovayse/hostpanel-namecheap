@@ -1,21 +1,32 @@
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
+using Innovayse.Hostpanel.Plugins.Namecheap.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Application.Interfaces;
 
 /// <summary>
 /// The Namecheap XML API as the plugin uses it: one method per call, each answering a typed reply. Namecheap answers a
 /// refusal with a normal reply, so a refusal is a <see cref="NamecheapReply"/> with a failure, not an exception. An
-/// exception means the outcome is not known: the request failed, the answer was not Namecheap's API, or a purchase was
-/// not confirmed.
+/// exception means the outcome is not known: the request failed, the answer was not Namecheap's API, the error number
+/// is not a listed refusal, or a purchase was not confirmed.
 /// </summary>
 /// <remarks>
-/// Every method throws <see cref="HttpRequestException"/> when the request failed or Namecheap answered an error
-/// status,
+/// Every call throws <see cref="HttpRequestException"/> when the request failed or Namecheap answered an error status,
 /// and <see cref="NamecheapUnexpectedReplyException"/> when the answer was not what its API promises.
 /// </remarks>
 public interface INamecheapApi
 {
+    /// <summary>
+    /// Turns the account the host saved into a connection the calls can use: the credentials are checked and the API
+    /// address is chosen. Nothing is sent.
+    /// </summary>
+    /// <param name="connection">The account as the host hands it over.</param>
+    /// <returns>
+    /// The connection, or <see langword="null"/> when the account lacks a user, a key or a calling address, or the
+    /// saved address is not safe to send to.
+    /// </returns>
+    NamecheapConnection? Resolve(RegistrarConnection connection);
+
     /// <summary>Asks whether a domain name can be registered. Premium names are reported as not available.</summary>
     /// <param name="connection">The account.</param>
     /// <param name="domain">The name.</param>
@@ -38,14 +49,18 @@ public interface INamecheapApi
         NamecheapDomainName domain,
         CancellationToken ct);
 
-    /// <summary>Lists the incoming transfers of a domain name.</summary>
+    /// <summary>Looks for an incoming transfer of a domain name in one kind of Namecheap's transfer list.</summary>
     /// <param name="connection">The account.</param>
     /// <param name="domain">The name.</param>
+    /// <param name="status">The kind of transfer to look among.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The transfers of exactly that name (none is an empty list), or a refusal.</returns>
-    Task<NamecheapReply<IReadOnlyList<NamecheapTransferEntry>>> ListTransfersAsync(
+    /// <returns>
+    /// The entry for exactly that name, an accepted reply without a value when the list holds none, or a refusal.
+    /// </returns>
+    Task<NamecheapReply<NamecheapTransferEntry>> FindTransferAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
+        NamecheapTransferStatus status,
         CancellationToken ct);
 
     /// <summary>Reads what Namecheap reports about a domain of the account.</summary>
@@ -166,7 +181,7 @@ public interface INamecheapApi
     /// <param name="domain">The name.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The nameservers, or a refusal.</returns>
-    Task<NamecheapReply<NamecheapNameserverState>> GetNameserversAsync(
+    Task<NamecheapReply<IReadOnlyList<string>>> GetNameserversAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
         CancellationToken ct);
@@ -193,26 +208,26 @@ public interface INamecheapApi
         NamecheapDomainName domain,
         CancellationToken ct);
 
-    /// <summary>Reads every host record of a zone.</summary>
+    /// <summary>Reads every host record of a zone with its mail mode.</summary>
     /// <param name="connection">The account.</param>
     /// <param name="domain">The name.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The records, or a refusal.</returns>
-    Task<NamecheapReply<IReadOnlyList<NamecheapDnsHost>>> GetHostsAsync(
+    /// <returns>The zone, or a refusal.</returns>
+    Task<NamecheapReply<NamecheapDnsZone>> GetHostsAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
         CancellationToken ct);
 
-    /// <summary>Replaces every host record of a zone.</summary>
+    /// <summary>Replaces every host record of a zone, in the mail mode the zone carries.</summary>
     /// <param name="connection">The account.</param>
     /// <param name="domain">The name.</param>
-    /// <param name="hosts">The complete list.</param>
+    /// <param name="zone">The complete zone.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or a refusal.</returns>
     Task<NamecheapReply> SetHostsAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
-        IReadOnlyList<NamecheapDnsHost> hosts,
+        NamecheapDnsZone zone,
         CancellationToken ct);
 
     /// <summary>Reads the e-mail forwarding rules of a domain.</summary>

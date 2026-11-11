@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Xml;
 
@@ -50,15 +51,6 @@ internal static class NamecheapDomainReader
     /// <summary>The id Namecheap gives a domain that has no privacy subscription.</summary>
     private const string NoSubscriptionId = "0";
 
-    /// <summary>The status of a transfer that is under way.</summary>
-    private const string StatusInProgress = "INPROGRESS";
-
-    /// <summary>The status of a transfer that finished.</summary>
-    private const string StatusCompleted = "COMPLETED";
-
-    /// <summary>The status of a transfer that was cancelled.</summary>
-    private const string StatusCancelled = "CANCELLED";
-
     /// <summary>Reads the answer to an availability check.</summary>
     /// <param name="response">The <c>CommandResponse</c> element.</param>
     /// <param name="domainName">The name that was asked about.</param>
@@ -74,15 +66,19 @@ internal static class NamecheapDomainReader
     {
         var result = response.Children(CheckResult)
             .FirstOrDefault(
-                entry => string.Equals(entry.Attr("Domain"), domainName, StringComparison.OrdinalIgnoreCase))
+                entry => string.Equals(
+                    entry.Attr(NamecheapAttributes.Domain),
+                    domainName,
+                    StringComparison.OrdinalIgnoreCase))
             ?? throw new NamecheapUnexpectedReplyException(command);
 
-        var available = result.Attr("Available") ?? throw new NamecheapUnexpectedReplyException(command);
-        var errorNumber = result.Attr("ErrorNo");
+        var available = result.Attr(NamecheapAttributes.Available)
+            ?? throw new NamecheapUnexpectedReplyException(command);
+        var errorNumber = result.Attr(NamecheapAttributes.ErrorNo);
         var failed = !string.IsNullOrEmpty(errorNumber) && NamecheapXml.ToInt(errorNumber) != 0;
+        var premium = NamecheapXml.IsTrue(result.Attr(NamecheapAttributes.IsPremiumName));
 
-        return new RegistrarAvailability(
-            NamecheapXml.IsTrue(available) && !NamecheapXml.IsTrue(result.Attr("IsPremiumName")) && !failed);
+        return new RegistrarAvailability(NamecheapXml.IsTrue(available) && !premium && !failed);
     }
 
     /// <summary>Reads a page of the domain list.</summary>
@@ -95,10 +91,10 @@ internal static class NamecheapDomainReader
         var list = response.Child(ListResult) ?? throw new NamecheapUnexpectedReplyException(command);
         var domains = list.Children(ListEntry)
             .Select(entry => new NamecheapDomainSummary(
-                entry.Attr("Name") ?? string.Empty,
-                NamecheapDates.Parse(entry.Attr("Expires")),
-                NamecheapXml.IsTrue(entry.Attr("IsLocked")),
-                NamecheapXml.IsTrue(entry.Attr("IsOurDNS"))))
+                entry.Attr(NamecheapAttributes.Name) ?? string.Empty,
+                NamecheapDates.Parse(entry.Attr(NamecheapAttributes.Expires)),
+                NamecheapXml.IsTrue(entry.Attr(NamecheapAttributes.IsLocked)),
+                NamecheapXml.IsTrue(entry.Attr(NamecheapAttributes.IsOurDns))))
             .Where(summary => summary.Name.Length > 0)
             .ToList();
 
@@ -122,10 +118,11 @@ internal static class NamecheapDomainReader
         var hasSubscription = privacyId.Length > 0 && privacyId != NoSubscriptionId;
         var privacy = !hasSubscription
             ? NamecheapPrivacy.NotPresent
-            : NamecheapXml.IsTrue(guard.Attr("Enabled")) ? NamecheapPrivacy.Enabled : NamecheapPrivacy.Disabled;
+            : NamecheapXml.IsTrue(guard.Attr(NamecheapAttributes.Enabled))
+                ? NamecheapPrivacy.Enabled
+                : NamecheapPrivacy.Disabled;
 
         return new NamecheapDomainInfo(
-            info.Attr("DomainName") ?? string.Empty,
             NamecheapDates.Parse(details.Child(CreatedDate).Text()),
             NamecheapDates.Parse(details.Child(ExpiredDate).Text()),
             privacy,
@@ -143,35 +140,16 @@ internal static class NamecheapDomainReader
     /// <summary>Reads a page of the transfer list.</summary>
     /// <param name="response">The <c>CommandResponse</c> element.</param>
     /// <param name="command">The command, for the exception.</param>
-    /// <returns>The transfers of the page and the size of the whole list.</returns>
+    /// <returns>The names of the transfers of the page and the size of the whole list.</returns>
     /// <exception cref="NamecheapUnexpectedReplyException">The answer holds no list.</exception>
-    public static NamecheapPage<NamecheapTransferEntry> ReadTransfers(XElement? response, string command)
+    public static NamecheapPage<string> ReadTransfers(XElement? response, string command)
     {
         var list = response.Child(TransferListResult) ?? throw new NamecheapUnexpectedReplyException(command);
-        var entries = list.Children(TransferEntry)
-            .Select(
-                entry => new NamecheapTransferEntry(
-                    entry.Attr("DomainName") ?? string.Empty,
-                    ReadStatus(entry.Attr("Status"))))
-            .Where(entry => entry.DomainName.Length > 0)
+        var names = list.Children(TransferEntry)
+            .Select(entry => entry.Attr(NamecheapAttributes.DomainName) ?? string.Empty)
+            .Where(name => name.Length > 0)
             .ToList();
 
-        return new NamecheapPage<NamecheapTransferEntry>(
-            entries,
-            NamecheapXml.ToInt(response.Child(Paging).Child(TotalItems).Text()));
-    }
-
-    /// <summary>Reads the status of a transfer.</summary>
-    /// <param name="status">The text Namecheap sent.</param>
-    /// <returns>The status; <see cref="NamecheapTransferStatus.Other"/> for text the plugin does not know.</returns>
-    private static NamecheapTransferStatus ReadStatus(string? status)
-    {
-        return status?.Trim().ToUpperInvariant() switch
-        {
-            StatusInProgress => NamecheapTransferStatus.InProgress,
-            StatusCompleted => NamecheapTransferStatus.Completed,
-            StatusCancelled => NamecheapTransferStatus.Cancelled,
-            _ => NamecheapTransferStatus.Other,
-        };
+        return new NamecheapPage<string>(names, NamecheapXml.ToInt(response.Child(Paging).Child(TotalItems).Text()));
     }
 }
