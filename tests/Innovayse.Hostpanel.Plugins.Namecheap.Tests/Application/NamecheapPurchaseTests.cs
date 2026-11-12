@@ -253,14 +253,30 @@ public sealed class NamecheapPurchaseTests
     }
 
     /// <summary>
-    /// An answer larger than anything this API gives is not read into memory: it is an unexpected reply, an unknown
-    /// outcome the host retries.
+    /// An answer that announces more than anything this API gives is refused before it is read: it is an unexpected
+    /// reply, an unknown outcome the host retries.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task Register_WithAnAnswerBeyondTheSizeLimit_Throws()
     {
         var harness = new NamecheapHarness();
+        harness.Server.RawReply = new string('x', (int)NamecheapResponseLimit.Max + 1);
+
+        var act = () => harness.Plugin.RegisterAsync(Register("fresh.com"), CancellationToken.None);
+
+        await act.Should().ThrowAsync<NamecheapUnexpectedReplyException>();
+    }
+
+    /// <summary>
+    /// An answer that announces no length and turns out larger than the limit is refused while it is read.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_WithAnUnsizedAnswerBeyondTheSizeLimit_Throws()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.Unsized = true;
         harness.Server.RawReply = new string('x', (int)NamecheapResponseLimit.Max + 1);
 
         var act = () => harness.Plugin.RegisterAsync(Register("fresh.com"), CancellationToken.None);

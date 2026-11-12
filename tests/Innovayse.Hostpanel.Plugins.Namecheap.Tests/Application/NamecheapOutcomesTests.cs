@@ -23,7 +23,10 @@ public sealed class NamecheapOutcomesTests
         NamecheapOutcomes.ReasonOf(failure).Should().Be(expected);
     }
 
-    /// <summary>A test that fails when a failure is added to the enum and not to the mapping.</summary>
+    /// <summary>
+    /// The guard for a new enum member: it fails when a failure is added to the enum and not to the mapping, and says
+    /// nothing about the reason each member maps to, which the theory above pins.
+    /// </summary>
     [Fact]
     public void ReasonOf_CoversEveryMemberOfTheEnum()
     {

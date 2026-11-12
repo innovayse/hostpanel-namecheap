@@ -112,6 +112,11 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
     /// </summary>
     public string? RawReply { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the next answer leaves out its length, as a chunked answer does.
+    /// </summary>
+    public bool Unsized { get; set; }
+
     /// <summary>Gets or sets the HTTP status of every answer.</summary>
     public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
 
@@ -200,7 +205,9 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
             ? scripted
             : RawReply ?? Answer(recorded.Form);
         RawReply = null;
-        return new HttpResponseMessage(Status) { Content = new StringContent(text, Encoding.UTF8, "text/xml") };
+        HttpContent content = Unsized ? new UnsizedContent(text) : new StringContent(text, Encoding.UTF8, "text/xml");
+        Unsized = false;
+        return new HttpResponseMessage(Status) { Content = content };
     }
 
     /// <summary>Escapes text for an XML attribute or element.</summary>

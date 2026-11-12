@@ -6,6 +6,11 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- An answer whose announced length is above the size limit is refused before any of it is read. An answer that
+  announces no length, or a false one, is still refused as soon as it is seen to be larger.
+
 ## [1.0.0]
 
 First release as a separate plugin, moved out of the Hostpanel host.
