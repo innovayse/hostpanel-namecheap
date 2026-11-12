@@ -1,5 +1,4 @@
 using Hostpanel.Sdk.Plugins.Http;
-using Innovayse.Hostpanel.Plugins.Namecheap.Tests.Fixtures;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Infrastructure;
 
