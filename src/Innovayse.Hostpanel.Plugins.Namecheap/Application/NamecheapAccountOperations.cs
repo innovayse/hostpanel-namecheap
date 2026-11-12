@@ -1,4 +1,5 @@
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Hostpanel.Sdk.Plugins.Results;
@@ -148,7 +149,7 @@ internal sealed class NamecheapAccountOperations
     /// <returns><see langword="true"/> for a failed request, an answer that is not the API, or a timeout.</returns>
     private static bool IsUnreachable(Exception exception, CancellationToken ct)
     {
-        return exception is HttpRequestException or NamecheapUnexpectedReplyException
+        return exception is HttpRequestException or PluginHttpException or NamecheapUnexpectedReplyException
             || (exception is OperationCanceledException && !ct.IsCancellationRequested);
     }
 

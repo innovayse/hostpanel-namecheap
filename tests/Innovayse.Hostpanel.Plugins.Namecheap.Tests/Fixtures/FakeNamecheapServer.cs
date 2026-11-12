@@ -207,7 +207,8 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
         RawReply = null;
         HttpContent content = Unsized ? new UnsizedContent(text) : new StringContent(text, Encoding.UTF8, "text/xml");
         Unsized = false;
-        return new HttpResponseMessage(Status) { Content = content };
+        // A real transport records the request on the answer; the final host check reads it there.
+        return new HttpResponseMessage(Status) { Content = content, RequestMessage = request };
     }
 
     /// <summary>Escapes text for an XML attribute or element.</summary>
