@@ -15,8 +15,8 @@ public sealed class NamecheapDatesTests
     [Theory]
     [InlineData("04/30/2021", "2021-04-30T00:00:00Z")]
     [InlineData("4/30/2021 11:31:13 AM", "2021-04-30T11:31:13Z")]
-    [InlineData("12/14/2034 1:01:07 PM", "2034-12-14T13:01:07Z")]
-    [InlineData("12/14/2034 1:01:07 PM", "2034-12-14T13:01:07Z")]
+    [InlineData("12/14/2034 1:01:07\u202FPM", "2034-12-14T13:01:07Z")]
+    [InlineData("12/14/2034 1:01:07\u00A0PM", "2034-12-14T13:01:07Z")]
     public void Parse_ReadsTheFormatsNamecheapUses(string text, string expected)
     {
         NamecheapDates.Parse(text).Should().Be(DateTimeOffset.Parse(expected, CultureInfo.InvariantCulture));

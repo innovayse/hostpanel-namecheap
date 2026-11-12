@@ -37,6 +37,9 @@ jobs:
       - name: Restore
         run: dotnet restore Innovayse.Hostpanel.Plugins.Namecheap.sln
 
+      - name: Check formatting
+        run: dotnet format Innovayse.Hostpanel.Plugins.Namecheap.sln --verify-no-changes --no-restore
+
       - name: Build, warnings are errors
         run: dotnet build Innovayse.Hostpanel.Plugins.Namecheap.sln -c Release --no-restore
 

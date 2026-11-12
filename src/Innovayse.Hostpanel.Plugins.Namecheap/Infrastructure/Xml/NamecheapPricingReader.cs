@@ -131,6 +131,9 @@ internal static class NamecheapPricingReader
     /// <param name="target">The table of the category.</param>
     /// <param name="currencies">The currency of each top level domain, filled as prices are read.</param>
     /// <param name="command">The command, for the exception.</param>
+    /// <exception cref="NamecheapUnexpectedReplyException">
+    /// A duration, a price, a fee or a currency cannot be read, or one top level domain is quoted in two currencies.
+    /// </exception>
     private static void ReadProduct(
         XElement product,
         Dictionary<string, Dictionary<int, decimal>> target,

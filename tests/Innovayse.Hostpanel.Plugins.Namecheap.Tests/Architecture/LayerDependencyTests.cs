@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Reflection.Emit;
 using Innovayse.Hostpanel.Plugins.Namecheap.Application;
 using Innovayse.Hostpanel.Plugins.Namecheap.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure;
@@ -8,12 +9,17 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Architecture;
 /// <summary>
 /// The plugin layers point inward only: Infrastructure may use Application and Domain, Application may use Domain, and
 /// Domain uses neither. The scan reads the signatures of every type (base types, interfaces, fields, properties, method
-/// and constructor parameters and returns), which is where a dependency between layers shows.
+/// and constructor parameters and returns) and the instructions of every method body (calls, object creations, field
+/// accesses, type tokens), so a type used only inside a method is seen too. What it does not see: a type reached only
+/// through a member of a type from another assembly, and a type named only in a string.
 /// </summary>
 public sealed class LayerDependencyTests
 {
     /// <summary>The root namespace of the plugin, the parent of the three layer namespaces.</summary>
     private const string Root = "Innovayse.Hostpanel.Plugins.Namecheap";
+
+    /// <summary>The first byte of every two byte IL instruction.</summary>
+    private const byte TwoByteOpCodePrefix = 0xFE;
 
     /// <summary>Every member, whatever its visibility, declared by the type itself.</summary>
     private const BindingFlags AllMembers =
@@ -23,6 +29,13 @@ public sealed class LayerDependencyTests
         | BindingFlags.Static
         | BindingFlags.DeclaredOnly;
 
+    /// <summary>The IL instructions by their value, to read a method body.</summary>
+    private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Where(field => field.FieldType == typeof(OpCode))
+        .Select(field => (OpCode)field.GetValue(null)!)
+        .ToDictionary(opcode => opcode.Value);
+
     /// <summary>The plugin assembly under inspection.</summary>
     private static readonly Assembly Plugin = typeof(NamecheapRegistrarPlugin).Assembly;
 
@@ -30,6 +43,9 @@ public sealed class LayerDependencyTests
     /// The plugin entry point named in <c>plugin.json</c>; the one Application type that composes Infrastructure.
     /// </summary>
     private static readonly Type EntryPoint = typeof(NamecheapRegistrarPlugin);
+
+    /// <summary>Gets the layer folder names.</summary>
+    private static string[] LayerNames => ["Domain", "Application", "Infrastructure"];
 
     /// <summary>Domain holds the pure Namecheap rules and references neither Application nor Infrastructure.</summary>
     [Fact]
@@ -65,6 +81,18 @@ public sealed class LayerDependencyTests
     }
 
     /// <summary>
+    /// The scan sees a type used only inside a method body: the entry point builds the client in its constructor and
+    /// keeps no field, parameter or return of that type.
+    /// </summary>
+    [Fact]
+    public void Scan_SeesATypeUsedOnlyInsideAMethodBody()
+    {
+        var referenced = Referenced(EntryPoint);
+
+        referenced.Should().Contain(typeof(NamecheapApiClient));
+    }
+
+    /// <summary>
     /// Every plugin type lives in one of the three layer namespaces, so the rules above cover all the code.
     /// </summary>
     [Fact]
@@ -77,9 +105,6 @@ public sealed class LayerDependencyTests
 
         strays.Should().BeEmpty();
     }
-
-    /// <summary>Gets the layer folder names.</summary>
-    private static string[] LayerNames => ["Domain", "Application", "Infrastructure"];
 
     /// <summary>Finds the types of a layer that reference a forbidden layer.</summary>
     /// <param name="layer">The layer to scan.</param>
@@ -142,19 +167,7 @@ public sealed class LayerDependencyTests
         return type.Name.Contains('<') || type.Name.Contains('>');
     }
 
-    /// <summary>Lists a type and every type nested in it.</summary>
-    /// <param name="type">The outer type.</param>
-    /// <returns>The type and its nested types, at any depth.</returns>
-    private static IEnumerable<Type> Nested(Type type)
-    {
-        yield return type;
-        foreach (var inner in type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).SelectMany(Nested))
-        {
-            yield return inner;
-        }
-    }
-
-    /// <summary>Collects the plugin types a type names in its signatures.</summary>
+    /// <summary>Collects the plugin types a type names in its signatures and in the bodies of its methods.</summary>
     /// <param name="type">The type to read.</param>
     /// <returns>The plugin types it refers to, generic arguments and element types unwrapped.</returns>
     private static IEnumerable<Type> Referenced(Type type)
@@ -167,11 +180,13 @@ public sealed class LayerDependencyTests
         {
             found.Add(method.ReturnType);
             found.AddRange(method.GetParameters().Select(parameter => parameter.ParameterType));
+            found.AddRange(BodyReferences(method));
         }
 
         foreach (var constructor in type.GetConstructors(AllMembers))
         {
             found.AddRange(constructor.GetParameters().Select(parameter => parameter.ParameterType));
+            found.AddRange(BodyReferences(constructor));
         }
 
         return found
@@ -193,5 +208,90 @@ public sealed class LayerDependencyTests
 
         var inner = type.IsGenericType ? type.GetGenericArguments().SelectMany(Unwrap) : [];
         return inner.Append(type);
+    }
+
+    /// <summary>
+    /// Collects the types a method body names: the instructions that carry a member or type token (calls, object
+    /// creations, field accesses, casts, type tokens) are read and their tokens resolved.
+    /// </summary>
+    /// <param name="method">The method or constructor.</param>
+    /// <returns>The types the token owners, fields, returns and parameters are declared with.</returns>
+    private static IEnumerable<Type> BodyReferences(MethodBase method)
+    {
+        var il = method.GetMethodBody()?.GetILAsByteArray();
+        if (il is null)
+        {
+            return [];
+        }
+
+        var typeArguments = method.DeclaringType is { IsGenericType: true } owner ? owner.GetGenericArguments() : null;
+        var methodArguments = method.IsGenericMethod ? method.GetGenericArguments() : null;
+        var found = new List<Type>();
+        var position = 0;
+        while (position < il.Length)
+        {
+            var opcode = ReadOpCode(il, ref position);
+            if (opcode.OperandType is OperandType.InlineMethod
+                or OperandType.InlineField
+                or OperandType.InlineType
+                or OperandType.InlineTok)
+            {
+                var token = BitConverter.ToInt32(il, position);
+                found.AddRange(TypesOf(method.Module.ResolveMember(token, typeArguments, methodArguments)!));
+            }
+
+            position += OperandSize(opcode, il, position);
+        }
+
+        return found;
+    }
+
+    /// <summary>Reads the instruction at a position and moves past its code.</summary>
+    /// <param name="il">The IL of the method.</param>
+    /// <param name="position">Where the instruction starts; moved to where its operand starts.</param>
+    /// <returns>The instruction.</returns>
+    private static OpCode ReadOpCode(byte[] il, ref int position)
+    {
+        var first = il[position++];
+        short value = first == TwoByteOpCodePrefix ? unchecked((short)((first << 8) | il[position++])) : first;
+        return OpCodesByValue[value];
+    }
+
+    /// <summary>Gets the number of bytes an instruction's operand takes.</summary>
+    /// <param name="opcode">The instruction.</param>
+    /// <param name="il">The IL of the method.</param>
+    /// <param name="position">Where the operand starts.</param>
+    /// <returns>The size in bytes.</returns>
+    private static int OperandSize(OpCode opcode, byte[] il, int position)
+    {
+        return opcode.OperandType switch
+        {
+            OperandType.InlineNone => 0,
+            OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+            OperandType.InlineVar => 2,
+            OperandType.InlineI8 or OperandType.InlineR => 8,
+            OperandType.InlineSwitch => sizeof(int) + (BitConverter.ToInt32(il, position) * sizeof(int)),
+            _ => sizeof(int),
+        };
+    }
+
+    /// <summary>Lists the types a resolved member of a method body brings in.</summary>
+    /// <param name="member">The type, field or method the instruction names.</param>
+    /// <returns>The type or the owner of the member, and for a field its type, for a method its signature.</returns>
+    private static IEnumerable<Type> TypesOf(MemberInfo member)
+    {
+        return member switch
+        {
+            Type type => new[] { type },
+            FieldInfo field => new[] { field.DeclaringType!, field.FieldType },
+            MethodInfo method => method.GetParameters()
+                .Select(parameter => parameter.ParameterType)
+                .Append(method.DeclaringType!)
+                .Append(method.ReturnType),
+            MethodBase constructor => constructor.GetParameters()
+                .Select(parameter => parameter.ParameterType)
+                .Append(constructor.DeclaringType!),
+            _ => Array.Empty<Type>(),
+        };
     }
 }

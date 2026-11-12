@@ -16,17 +16,19 @@ internal static class NamecheapOutcomes
     /// The reason. <see cref="NamecheapFailure.NotFound"/> is not a refusal and is answered before this is asked, so it
     /// maps to <see cref="RegistrarRefusalReason.Other"/> only as a last resort.
     /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a failure the plugin knows.</exception>
     public static RegistrarRefusalReason ReasonOf(NamecheapFailure failure)
     {
         return failure switch
         {
+            NamecheapFailure.NotFound => RegistrarRefusalReason.Other,
             NamecheapFailure.DomainUnavailable => RegistrarRefusalReason.DomainUnavailable,
             NamecheapFailure.TldNotSupported => RegistrarRefusalReason.TldNotSupported,
             NamecheapFailure.ContactInvalid => RegistrarRefusalReason.ContactInvalid,
             NamecheapFailure.NameserverInvalid => RegistrarRefusalReason.NameserverInvalid,
             NamecheapFailure.DnsRecordInvalid => RegistrarRefusalReason.DnsRecordInvalid,
             NamecheapFailure.AccessDenied => RegistrarRefusalReason.AccessDenied,
-            _ => RegistrarRefusalReason.Other,
+            _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, "Not a failure of Namecheap."),
         };
     }
 

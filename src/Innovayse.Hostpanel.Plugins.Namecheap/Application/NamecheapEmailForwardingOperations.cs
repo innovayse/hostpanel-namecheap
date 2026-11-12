@@ -135,7 +135,7 @@ internal sealed class NamecheapEmailForwardingOperations
                     return OperationResult<RegistrarRefusalReason>.AlreadyDone();
                 }
 
-                rules[index] = new NamecheapEmailForward(rules[index].Mailbox, context.Rule.Destination.Trim());
+                rules[index] = rules[index] with { ForwardTo = context.Rule.Destination.Trim() };
                 return null;
             },
             ct);

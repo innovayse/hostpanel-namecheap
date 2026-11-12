@@ -37,6 +37,9 @@ internal sealed class NamecheapApiClient : INamecheapApi
     /// <summary>The most pages read for one name before the answer is taken as not what Namecheap promises.</summary>
     private const int MaxListPages = 20;
 
+    /// <summary>The number of bytes read from an answer at a time.</summary>
+    private const int ReadChunkSize = 81920;
+
     /// <summary>The result element of a registration and the attribute that confirms it.</summary>
     private const string RegisterResult = "DomainCreateResult";
 
@@ -85,9 +88,6 @@ internal sealed class NamecheapApiClient : INamecheapApi
     /// <summary>The result element of an e-mail forwarding change.</summary>
     private const string ForwardingResult = "DomainEmailForwardingResult";
 
-    /// <summary>The most bytes of an answer that are read: far above the largest price list.</summary>
-    private const long MaxResponseBytes = 32L * 1024 * 1024;
-
     /// <summary>The host's transport; it hands out a fresh client for each call.</summary>
     private readonly IPanelTransport _transport;
 
@@ -129,6 +129,10 @@ internal sealed class NamecheapApiClient : INamecheapApi
     }
 
     /// <inheritdoc/>
+    /// <exception cref="HttpRequestException">The request failed or Namecheap answered an error status.</exception>
+    /// <exception cref="NamecheapUnexpectedReplyException">
+    /// The answer is not Namecheap's, or the list has more pages than are read.
+    /// </exception>
     public async Task<NamecheapReply<NamecheapDomainSummary>> FindDomainAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
@@ -163,7 +167,11 @@ internal sealed class NamecheapApiClient : INamecheapApi
     }
 
     /// <inheritdoc/>
-    public async Task<NamecheapReply<NamecheapTransferEntry>> FindTransferAsync(
+    /// <exception cref="HttpRequestException">The request failed or Namecheap answered an error status.</exception>
+    /// <exception cref="NamecheapUnexpectedReplyException">
+    /// The answer is not Namecheap's, or the list has more pages than are read.
+    /// </exception>
+    public async Task<NamecheapReply<string>> FindTransferAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
         NamecheapTransferStatus status,
@@ -176,7 +184,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
             var response = await SendAsync(connection, NamecheapCommands.TransferGetList, form, ct);
             if (RefusalOf(response, NamecheapCommands.TransferGetList) is { } failure)
             {
-                return NamecheapReply<NamecheapTransferEntry>.Refused(failure);
+                return NamecheapReply<string>.Refused(failure);
             }
 
             var listing = NamecheapDomainReader.ReadTransfers(
@@ -184,15 +192,16 @@ internal sealed class NamecheapApiClient : INamecheapApi
                 NamecheapCommands.TransferGetList);
 
             // The search term matches parts of names too, so only the exact name is the transfer.
-            if (listing.Items.Any(name => string.Equals(name, domain.Full, StringComparison.OrdinalIgnoreCase)))
+            var match = listing.Items.FirstOrDefault(
+                name => string.Equals(name, domain.Full, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
             {
-                return NamecheapReply<NamecheapTransferEntry>.Answered(
-                    new NamecheapTransferEntry(domain.Full, status));
+                return NamecheapReply<string>.Answered(match);
             }
 
             if (IsLastPage(listing, page, ListPageSize))
             {
-                return NamecheapReply<NamecheapTransferEntry>.Answered(null);
+                return NamecheapReply<string>.Answered(null);
             }
         }
 
@@ -490,6 +499,10 @@ internal sealed class NamecheapApiClient : INamecheapApi
     }
 
     /// <inheritdoc/>
+    /// <exception cref="HttpRequestException">The request failed or Namecheap answered an error status.</exception>
+    /// <exception cref="NamecheapUnexpectedReplyException">
+    /// The answer is not Namecheap's, or does not say how many domains the account holds.
+    /// </exception>
     public async Task<NamecheapReply<NamecheapAccountSummary>> GetAccountSummaryAsync(
         NamecheapConnection connection,
         CancellationToken ct)
@@ -606,7 +619,9 @@ internal sealed class NamecheapApiClient : INamecheapApi
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The parsed answer.</returns>
     /// <exception cref="HttpRequestException">The request failed or Namecheap answered an error status.</exception>
-    /// <exception cref="NamecheapUnexpectedReplyException">The answer is not Namecheap's envelope.</exception>
+    /// <exception cref="NamecheapUnexpectedReplyException">
+    /// The answer is not Namecheap's envelope, or is larger than <see cref="NamecheapResponseLimit.Max"/>.
+    /// </exception>
     private async Task<NamecheapResponse> SendAsync(
         NamecheapConnection connection,
         string command,
@@ -626,16 +641,45 @@ internal sealed class NamecheapApiClient : INamecheapApi
 
         var url = connection.Endpoint + "?" + NamecheapFields.Command + "=" + Uri.EscapeDataString(command);
 
-        // The client is not disposed: the host owns the connection pool behind it. Its buffer is capped before the
-        // first request, so an answer larger than any this API gives fails the request instead of filling the memory.
+        // The client is not disposed: the host owns the connection pool behind it.
         var client = _transport.CreateClient();
-        client.MaxResponseContentBufferSize = MaxResponseBytes;
-        using var content = new FormUrlEncodedContent(form);
-        using var response = await client.PostAsync(url, content, ct);
+        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(form) };
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
-        var body = await response.Content.ReadAsStringAsync(ct);
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var buffer = await ReadWithinLimitAsync(stream, command, ct);
+        using var body = new StreamReader(buffer);
         return NamecheapResponseReader.Read(body, command);
+    }
+
+    /// <summary>
+    /// Reads an answer into memory, but never more than <see cref="NamecheapResponseLimit.Max"/> bytes: a larger
+    /// answer is refused as soon as it is seen to be larger, whatever it announced, so it cannot fill the memory.
+    /// </summary>
+    /// <param name="source">The body of the answer.</param>
+    /// <param name="command">The command, for the exception.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The body, positioned at its start.</returns>
+    /// <exception cref="NamecheapUnexpectedReplyException">The body is larger than the limit.</exception>
+    private static async Task<MemoryStream> ReadWithinLimitAsync(Stream source, string command, CancellationToken ct)
+    {
+        var buffer = new MemoryStream();
+        var chunk = new byte[ReadChunkSize];
+        int read;
+        while ((read = await source.ReadAsync(chunk, ct)) > 0)
+        {
+            if (buffer.Length + read > NamecheapResponseLimit.Max)
+            {
+                await buffer.DisposeAsync();
+                throw new NamecheapUnexpectedReplyException(command);
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        buffer.Position = 0;
+        return buffer;
     }
 
     /// <summary>Reads the refusal out of an answer and logs its number.</summary>
@@ -671,6 +715,10 @@ internal sealed class NamecheapApiClient : INamecheapApi
     /// <param name="read">Reads the value out of the <c>CommandResponse</c> element.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The reply.</returns>
+    /// <exception cref="HttpRequestException">The request failed or Namecheap answered an error status.</exception>
+    /// <exception cref="NamecheapUnexpectedReplyException">
+    /// The answer is not Namecheap's, or its error number is not a listed refusal.
+    /// </exception>
     private async Task<NamecheapReply<T>> QueryAsync<T>(
         NamecheapConnection connection,
         string command,

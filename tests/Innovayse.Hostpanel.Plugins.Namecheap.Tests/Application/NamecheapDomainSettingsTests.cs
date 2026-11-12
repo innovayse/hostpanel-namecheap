@@ -40,7 +40,7 @@ public sealed class NamecheapDomainSettingsTests
     {
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName);
-        harness.Server.FailWith(NamecheapCommands.SetRegistrarLock, "2030166");
+        harness.Server.FailWith(NamecheapCommands.SetRegistrarLock, "1017150");
 
         var result = await harness.Plugin.SetRegistrarLockAsync(NamecheapSamples.Flag(true), CancellationToken.None);
 
@@ -77,7 +77,7 @@ public sealed class NamecheapDomainSettingsTests
     {
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName).PrivacyId = "9001";
-        harness.Server.FailWith(NamecheapCommands.GetContacts, "2030166");
+        harness.Server.FailWith(NamecheapCommands.GetContacts, "1017150");
 
         var result = await harness.Plugin.SetWhoisPrivacyAsync(NamecheapSamples.Flag(true), CancellationToken.None);
 

@@ -132,6 +132,7 @@ public sealed record NamecheapDnsHost(string? Id, string Name, string Type, stri
     /// <summary>Gets Namecheap's spelling of a record type.</summary>
     /// <param name="type">The SDK record type.</param>
     /// <returns>The spelling, or <see langword="null"/> for a type Namecheap has no record for (SRV).</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a record type of the SDK.</exception>
     private static string? TypeText(RegistrarDnsRecordType type)
     {
         return type switch
@@ -142,7 +143,8 @@ public sealed record NamecheapDnsHost(string? Id, string Name, string Type, stri
             RegistrarDnsRecordType.Mx => TypeMx,
             RegistrarDnsRecordType.Txt => TypeTxt,
             RegistrarDnsRecordType.Ns => TypeNs,
-            _ => null,
+            RegistrarDnsRecordType.Srv => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Not a record type of the SDK."),
         };
     }
 

@@ -1,6 +1,7 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
+using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Namecheap.Tests.Fixtures;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Application;
@@ -177,6 +178,27 @@ public sealed class NamecheapAccountTests
             CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
+    }
+
+    /// <summary>
+    /// When the registrant cannot be read, the WHOIS record reports that refusal instead of a record with an empty
+    /// registrant.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Whois_WhenTheRegistrantCannotBeRead_ReportsTheRefusal()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.AddDomain(NamecheapSamples.DomainName);
+        harness.Server.FailWith(NamecheapCommands.GetContacts, "1017150");
+
+        var result = await harness.Plugin.GetWhoisAsync(
+            new RegistrarWhoisContext(NamecheapSamples.Connection(), NamecheapSamples.DomainName),
+            CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(RegistrarRefusalReason.AccessDenied);
+        result.Value.Should().BeNull();
     }
 
     /// <summary>A record without its dates is not made up: the call throws.</summary>

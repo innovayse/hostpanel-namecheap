@@ -160,5 +160,5 @@ internal static class NamecheapFields
     public const string Base64Prefix = "base64:";
 
     /// <summary>The roles Namecheap takes a contact for.</summary>
-    public static readonly string[] ContactRoles = ["Registrant", "Tech", "Admin", "AuxBilling"];
+    public static readonly IReadOnlyList<string> ContactRoles = ["Registrant", "Tech", "Admin", "AuxBilling"];
 }

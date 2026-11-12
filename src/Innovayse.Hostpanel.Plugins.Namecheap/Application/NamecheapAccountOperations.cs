@@ -58,7 +58,7 @@ internal sealed class NamecheapAccountOperations
     /// </summary>
     /// <param name="context">The account and the name.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The record, not found, or a refusal.</returns>
+    /// <returns>The record, not found, or a refusal, including the refusal of the read of the registrant.</returns>
     /// <exception cref="NamecheapUnexpectedReplyException">Namecheap reported no creation or expiry date.</exception>
     public Task<ValueResult<RegistrarWhois, RegistrarRefusalReason>> GetWhoisAsync(
         RegistrarWhoisContext context,
@@ -84,7 +84,13 @@ internal sealed class NamecheapAccountOperations
                     throw new NamecheapUnexpectedReplyException(nameof(IRegistrarWhoisPlugin.GetWhoisAsync));
                 }
 
+                // A registrant that cannot be read is the failure of that read, not a record with an empty owner.
                 var contact = await _api.GetContactAsync(connection, domain, ct);
+                if (contact.Failure is { } contactFailure)
+                {
+                    return NamecheapOutcomes.ValueFailure<RegistrarWhois>(contactFailure);
+                }
+
                 var registrant = contact.Value is { } holder ? NameOf(holder) : string.Empty;
                 return ValueResult<RegistrarWhois, RegistrarRefusalReason>.Done(
                     new RegistrarWhois(RegistrarName, registrant, createdAt, expiresAt));

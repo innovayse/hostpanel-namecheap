@@ -14,7 +14,7 @@ The plugin implements `IRegistrarOperationsPlugin` and the three optional interf
 | Availability | `namecheap.domains.check`. A premium name is reported as not available, because an order for it needs its price. |
 | Register | Asks the account's list first: a name the account already holds is answered as already applied and is not bought again. Then `namecheap.domains.create`. A purchase counts only when Namecheap confirms it with `Registered="true"`. A refusal as "unavailable" is checked against the account once more, because an order whose answer was lost makes its own retry look unavailable. The expiry is read from the account's list. |
 | Transfer in | Looks for the domain and for a transfer already in progress first (the transfer list is asked for the in-progress type, because the description of a transfer is free text), then `namecheap.domains.transfer.create` for one year. A code with special characters is sent base64 encoded, as Namecheap asks. The order is answered as still being worked on, so the host polls. |
-| Renew | Reads the expiry first. A domain whose expiry is already at or past the held expiry plus the years is answered as already applied and is not renewed again. Then `namecheap.domains.renew`. |
+| Renew | Reads the expiry first. A domain whose expiry is already at or past the held expiry plus the years is answered as already applied and is not renewed again. Then `namecheap.domains.renew`. Only a host that sends the expiry it held gets this protection: see "Renewal without the held expiry" below. |
 | Check an order | A held domain is active. A transfer in the in-progress list keeps the host polling, and one in the cancelled list is refused. |
 | Registrar lock, outgoing transfer | `namecheap.domains.setRegistrarLock`, after reading the state. Preparing an outgoing transfer unlocks the domain. |
 | Privacy | Reads the subscription of the domain, then switches it with `namecheap.whoisguard.enable` or `disable`. Switching on forwards privacy mail to the registrant's address, which Namecheap requires. |
@@ -28,7 +28,7 @@ The plugin implements `IRegistrarOperationsPlugin` and the three optional interf
 | Test connection | `namecheap.domains.getList` for one page. The domain count is the account count. Connected, authentication failed (a listed authentication error number), not configured (no user, key or calling address saved) or unreachable. |
 | Auto renewal, authorization code, cancel transfer | Not supported: Namecheap's published API has no such command. |
 
-A refusal, a domain the account does not hold and an operation Namecheap does not have are outcomes. The plugin throws only when it does not know what happened: the request failed, the answer was not Namecheap's XML, the error number is not one of the listed refusals (the "unknown exceptions" and the errors of Namecheap's upstream registry say nothing about whether a purchase went through), a purchase was not confirmed, or a zone could not be read as written. An answer larger than 32 MiB is not read; it fails like a request that failed. Namecheap's own sentence, the API key, the authorization code and the contact never appear in a result, a log line or an exception message. The log carries command names and error numbers.
+A refusal, a domain the account does not hold and an operation Namecheap does not have are outcomes. The plugin throws only when it does not know what happened: the request failed, the answer was not Namecheap's XML, the error number is not one of the listed refusals (the "unknown exceptions" and the errors of Namecheap's upstream registry say nothing about whether a purchase went through), a purchase was not confirmed, or a zone could not be read as written. An answer larger than 32 MiB is not read; it is an unexpected reply, like an answer that is not Namecheap's XML. Namecheap's own sentence, the API key, the authorization code and the contact never appear in a result, a log line or an exception message. The log carries command names and error numbers.
 
 ## Install
 
@@ -93,6 +93,14 @@ Additions:
 * **Connection test.** New: it was not part of the built in provider.
 * **Order check.** The built in provider assumed an expiry of a year from now when Namecheap gave none; the plugin answers none.
 
+### Renewal without the held expiry
+
+The SDK lets the host renew without the expiry it held before the first call (`CurrentExpiresAt` is empty). A renewal charges the account every time, and the only way the plugin can tell a repeat from a first call is to compare the expiry Namecheap reports with the held one plus the years. Without the held expiry there is nothing to compare: the domain is renewed at once, and a repeat of that call after an answer that was lost renews and charges again. A host that renews through this plugin should always send the expiry it held.
+
+### Calls the host's transport must not redirect
+
+The API key is sent in the body of the request, never in the address. A redirect would send that body, key included, to the address it points to, so the host's transport for plugins must not follow redirects. The plugin cannot enforce this itself: it never builds a handler and only uses the client the transport gives it.
+
 ### Moving from the built in provider
 
 This plugin does not remove the built in provider from the host. The host drops its provider in a separate change, and the list of everything that change must delete is in [docs/host-removal.md](docs/host-removal.md).
@@ -104,7 +112,8 @@ The plugin was written against the response shapes of Namecheap's published API 
 * **E-mail forwarding.** The answer to both `getEmailForwarding` and `setEmailForwarding` is read from the element `DomainEmailForwardingResult`, and the destination of a rule from the `ForwardTo` attribute of its `Forward` element, as the open source client reads them. The published response table only says "Mailbox", so this is the least certain shape. A wrong name makes every forwarding write throw instead of changing anything.
 * **Confirmation of a transfer.** An incoming transfer counts only when the answer carries `Transfer="true"`, as the built in provider read it. The captured example of the open source client has no such attribute; if the sandbox answers without it, the check has to confirm by `TransferID` instead.
 * **Price of a period.** Namecheap quotes the same price under every duration of a product (`PricingType="MULTIPLE"` in the capture), so the plugin multiplies the price of a year and its fee by the years. If a product is ever quoted as a total, its periods would be overstated.
-* **Error numbers.** `2030280`, `2011280`, `3019166`, `4019166`, `3019510`, the contact numbers (`2015182`, `2011322` and `201032x`), `2011168`, `3011288`, `3013288` and the authentication numbers carry over from the built in provider and are not in the open source client's copy of the documentation; `2019166`, `2016166`, `3016166`, `2030166`, `2033409` and `4011103` are.
+* **Authentication numbers.** `1010101`, `1011102`, `1017150` and `1019103` are read as "access denied", from the built in provider. Provoke each one in the sandbox (a wrong key, a locked user, an address that is not allow-listed) and confirm the number before relying on the connection test saying "authentication failed"; an unlisted number shows as unreachable.
+* **Error numbers.** `2030280`, `2011280`, `3019166`, `4019166`, `3019510`, the contact numbers (`2015182`, `2011322` and `201032x`), `2011168`, `3011288`, `3013288` and the authentication numbers carry over from the built in provider and are not in the open source client's copy of the documentation; `2019166`, `2016166`, `3016166` and `2033409` are. `2030166` and `4011103` are documented with different meanings on different commands, so the plugin does not map them: they stay unknown outcomes and the call throws.
 * **Mail mode.** Writing `EmailType=MX` to add an MX record to a zone on a mail service (`FWD`, `OX`, `GMAIL`) switches that service off, as an open source client observed in the sandbox only.
 
 ## Host version

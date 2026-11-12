@@ -7,9 +7,15 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 /// listed here is a refusal. Any other number, such as the "unknown exceptions" and the errors of Namecheap's upstream
 /// registry, says nothing about whether the command was carried out, so the caller treats it as an unknown outcome.
 /// </summary>
+/// <remarks>
+/// The table has no command in it, so a number is listed only when it means the same on every command that can answer
+/// it. Namecheap's documentation gives <c>2030166</c> and <c>4011103</c> different meanings on different commands, so
+/// they are left out on purpose: each stays an unknown outcome, which fails closed (the call throws and the host
+/// retries) instead of refunding a purchase on a guess.
+/// </remarks>
 public static class NamecheapFailures
 {
-    /// <summary>The error numbers that are refusals, each with one meaning on every command.</summary>
+    /// <summary>The error numbers that are refusals, each with the same meaning on every command.</summary>
     private static readonly Dictionary<string, NamecheapFailure> Known = new(StringComparer.Ordinal)
     {
         // The domain is not in the account.
@@ -42,14 +48,12 @@ public static class NamecheapFailures
         // The zone cannot take more records.
         ["3013288"] = NamecheapFailure.DnsRecordInvalid,
 
-        // The user or the key is unknown, locked or not allowed from the calling address, or the account may not edit
-        // the domain, or the order cannot be charged to it.
+        // The user or the key is unknown, locked or not allowed from the calling address, or the order cannot be
+        // charged to the account.
         ["1010101"] = NamecheapFailure.AccessDenied,
         ["1011102"] = NamecheapFailure.AccessDenied,
         ["1017150"] = NamecheapFailure.AccessDenied,
         ["1019103"] = NamecheapFailure.AccessDenied,
-        ["4011103"] = NamecheapFailure.AccessDenied,
-        ["2030166"] = NamecheapFailure.AccessDenied,
         ["2033409"] = NamecheapFailure.AccessDenied,
     };
 

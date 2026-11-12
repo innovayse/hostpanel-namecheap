@@ -173,6 +173,12 @@ internal sealed class NamecheapOrderOperations
     /// Renews a domain. A renewal charges the account every time, so the expiry Namecheap reports is compared with the
     /// one the host held before the first call: a domain already at or past it plus the years is not renewed again.
     /// </summary>
+    /// <remarks>
+    /// The SDK lets the host call without the expiry it held (<see cref="RegistrarRenewContext.CurrentExpiresAt"/> is
+    /// <see langword="null"/>). There is then nothing to compare, so the domain is renewed at once, and a repeat of
+    /// that call after an answer that was lost renews and charges again. Only a host that sends the expiry it held
+    /// gets the protection against a repeated charge.
+    /// </remarks>
     /// <param name="context">The account, the domain, the years and the expiry the host holds.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The order, or a refusal.</returns>
@@ -206,6 +212,8 @@ internal sealed class NamecheapOrderOperations
                     return ValueResult<RegistrarOrder, RegistrarRefusalReason>.NotFound();
                 }
 
+                // Without the expiry the host held there is no way to tell a repeat from a first call; the renewal is
+                // sent and a repeat would charge again (see the remarks of this method).
                 if (context.CurrentExpiresAt is { } before)
                 {
                     if (current.ExpiresAt is not { } actual)

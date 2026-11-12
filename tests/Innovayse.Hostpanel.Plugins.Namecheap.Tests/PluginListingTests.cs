@@ -55,10 +55,10 @@ public sealed partial class PluginListingTests
     {
         var tags = ReadTags();
 
-        Assert.NotEmpty(tags);
-        Assert.True(tags.Count <= MaxTags, "A manifest lists at most 10 tags.");
-        Assert.Equal(tags.Count, tags.Distinct().Count());
-        Assert.All(tags, tag => Assert.Matches(TagPattern(), tag));
+        tags.Should().NotBeEmpty();
+        tags.Count.Should().BeLessThanOrEqualTo(MaxTags, "a manifest lists at most 10 tags");
+        tags.Should().OnlyHaveUniqueItems();
+        tags.Should().OnlyContain(tag => TagPattern().IsMatch(tag));
     }
 
     /// <summary>

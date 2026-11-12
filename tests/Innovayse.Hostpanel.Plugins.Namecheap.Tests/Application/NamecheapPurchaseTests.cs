@@ -1,3 +1,4 @@
+using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
@@ -244,7 +245,7 @@ public sealed class NamecheapPurchaseTests
     public async Task Register_WithAnErrorStatus_Throws()
     {
         var harness = new NamecheapHarness();
-        harness.Server.Status = System.Net.HttpStatusCode.BadGateway;
+        harness.Server.Status = HttpStatusCode.BadGateway;
 
         var act = () => harness.Plugin.RegisterAsync(Register("fresh.com"), CancellationToken.None);
 
@@ -252,19 +253,19 @@ public sealed class NamecheapPurchaseTests
     }
 
     /// <summary>
-    /// An answer larger than anything this API gives is not read into memory: it fails like a request that failed, an
-    /// unknown outcome the host retries.
+    /// An answer larger than anything this API gives is not read into memory: it is an unexpected reply, an unknown
+    /// outcome the host retries.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task Register_WithAnAnswerBeyondTheSizeLimit_Throws()
     {
         var harness = new NamecheapHarness();
-        harness.Server.RawReply = new string('x', 33 * 1024 * 1024);
+        harness.Server.RawReply = new string('x', (int)NamecheapResponseLimit.Max + 1);
 
         var act = () => harness.Plugin.RegisterAsync(Register("fresh.com"), CancellationToken.None);
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        await act.Should().ThrowAsync<NamecheapUnexpectedReplyException>();
     }
 
     /// <summary>A premium name is reported as not available, because an order for it needs its price.</summary>
@@ -516,13 +517,50 @@ public sealed class NamecheapPurchaseTests
     {
         var harness = new NamecheapHarness();
         harness.Server.AddDomain(NamecheapSamples.DomainName);
-        harness.Server.FailWith(NamecheapCommands.Renew, "2030166");
+        harness.Server.FailWith(NamecheapCommands.Renew, "2033409");
         var context = new RegistrarRenewContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), 1, null);
 
         var result = await harness.Plugin.RenewAsync(context, CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Refused);
         result.Reason.Should().Be(RegistrarRefusalReason.AccessDenied);
+    }
+
+    /// <summary>
+    /// A renewal sent without the expiry the host held has nothing to compare, so it renews on every call: the risk of
+    /// a repeated charge the README describes.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Renew_WithoutTheHeldExpiry_RenewsOnEveryCall()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.AddDomain(NamecheapSamples.DomainName);
+        var context = new RegistrarRenewContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), 1, null);
+
+        await harness.Plugin.RenewAsync(context, CancellationToken.None);
+        var repeat = await harness.Plugin.RenewAsync(context, CancellationToken.None);
+
+        repeat.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        harness.Server.CountOf(NamecheapCommands.Renew).Should().Be(2);
+    }
+
+    /// <summary>
+    /// A number whose meaning differs from command to command is not read as a refusal: the renewal throws, so the host
+    /// retries instead of treating the order as refused.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Renew_WithANumberThatMeansDifferentThingsPerCommand_Throws()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.AddDomain(NamecheapSamples.DomainName);
+        harness.Server.FailWith(NamecheapCommands.Renew, "2030166");
+        var context = new RegistrarRenewContext(NamecheapSamples.Connection(), NamecheapSamples.Domain(), 1, null);
+
+        var act = () => harness.Plugin.RenewAsync(context, CancellationToken.None);
+
+        await act.Should().ThrowAsync<NamecheapUnexpectedReplyException>();
     }
 
     /// <summary>

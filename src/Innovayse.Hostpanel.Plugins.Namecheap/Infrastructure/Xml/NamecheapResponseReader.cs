@@ -1,6 +1,7 @@
 using System.Xml;
 using System.Xml.Linq;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
+using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Xml;
 
@@ -41,31 +42,20 @@ internal static class NamecheapResponseReader
     /// <summary>The longest error number that is kept; a longer one is not a number of Namecheap's list.</summary>
     private const int MaxErrorNumberLength = 10;
 
-    /// <summary>The most characters of a document that are read: far above the largest price list.</summary>
-    private const long MaxDocumentCharacters = 32L * 1024 * 1024;
-
-    /// <summary>How XML is read: no DTD, no resolver, a size limit.</summary>
-    private static readonly XmlReaderSettings Settings = new()
-    {
-        DtdProcessing = DtdProcessing.Prohibit,
-        XmlResolver = null,
-        MaxCharactersInDocument = MaxDocumentCharacters,
-    };
-
     /// <summary>Reads the envelope of an answer.</summary>
-    /// <param name="body">The response body.</param>
+    /// <param name="body">The response body, read as it is parsed.</param>
     /// <param name="command">The command that was sent, for the exception.</param>
     /// <returns>The error number or the result element.</returns>
     /// <exception cref="NamecheapUnexpectedReplyException">
-    /// The body is not XML, is not Namecheap's envelope, or carries no known status.
+    /// The body is not XML, is larger than <see cref="NamecheapResponseLimit.Max"/> characters, is not Namecheap's
+    /// envelope, or carries no known status.
     /// </exception>
-    public static NamecheapResponse Read(string body, string command)
+    public static NamecheapResponse Read(TextReader body, string command)
     {
         XElement root;
         try
         {
-            using var text = new StringReader(body);
-            using var reader = XmlReader.Create(text, Settings);
+            using var reader = XmlReader.Create(body, NewSettings());
             root = XDocument.Load(reader).Root ?? throw new NamecheapUnexpectedReplyException(command);
         }
         catch (XmlException)
@@ -92,6 +82,21 @@ internal static class NamecheapResponseReader
         }
 
         return new NamecheapResponse(null, root.Child(CommandResponseName));
+    }
+
+    /// <summary>
+    /// Builds how XML is read: no DTD, no resolver, a size limit. A new instance for each read, so no state is shared
+    /// between calls.
+    /// </summary>
+    /// <returns>The settings.</returns>
+    private static XmlReaderSettings NewSettings()
+    {
+        return new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            MaxCharactersInDocument = NamecheapResponseLimit.Max,
+        };
     }
 
     /// <summary>Reads the number of the first error.</summary>

@@ -417,7 +417,7 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
 
     /// <summary>
     /// Answers a page of the transfer list. Like Namecheap it filters by the type of list asked for, all of them by
-    /// default, and describes each entry in free text that says nothing a program should read.
+    /// default, pages the entries, and describes each entry in free text that says nothing a program should read.
     /// </summary>
     /// <param name="form">The request fields.</param>
     /// <returns>The answer.</returns>
@@ -429,15 +429,19 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
             .Where(transfer => transfer.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
             .Where(transfer => listType == "ALL" || transfer.ListType == listType)
             .ToList();
-        var entries = matching.Select((transfer, index) =>
-            $"<Transfer TransferID=\"{index + 1}\" DomainName=\"{Esc(transfer.Name)}\" "
+        var size = int.Parse(form.GetValueOrDefault("PageSize") ?? "20", CultureInfo.InvariantCulture);
+        var page = int.Parse(form.GetValueOrDefault("Page") ?? "1", CultureInfo.InvariantCulture);
+        var offset = (page - 1) * size;
+        var entries = matching.Skip(offset).Take(size).Select((transfer, index) =>
+            $"<Transfer TransferID=\"{offset + index + 1}\" DomainName=\"{Esc(transfer.Name)}\" "
                 + $"User=\"{Esc(NamecheapSamples.ApiUser)}\" TransferDate=\"{Format(Today)}\" "
-                + $"OrderID=\"{9000 + index}\" StatusID=\"{StatusIdOf(transfer.ListType)}\" "
+                + $"OrderID=\"{9000 + offset + index}\" StatusID=\"{StatusIdOf(transfer.ListType)}\" "
                 + "Status=\"Waiting for the losing registrar\" />");
         return Ok(
             "namecheap.domains.transfer.getList",
             $"<TransferGetListResult>{string.Concat(entries)}</TransferGetListResult><Paging>"
-                + $"<TotalItems>{matching.Count}</TotalItems></Paging>");
+                + $"<TotalItems>{matching.Count}</TotalItems><CurrentPage>{page}</CurrentPage>"
+                + $"<PageSize>{size}</PageSize></Paging>");
     }
 
     /// <summary>Gives the numeric status Namecheap shows for a transfer under a type of list.</summary>

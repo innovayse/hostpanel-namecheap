@@ -26,9 +26,6 @@ public sealed class ReleaseMetadataTests
     /// <summary>A strict <c>major.minor.patch</c> version, the only form the host range accepts.</summary>
     private static readonly Regex StrictVersion = new(@"^\d+\.\d+\.\d+$", RegexOptions.CultureInvariant);
 
-    /// <summary>The heading of a released version in the changelog, <c>## [x.y.z]</c>, followed by anything.</summary>
-    private static readonly Regex VersionHeading = new(@"^## \[(\d+\.\d+\.\d+)\]", RegexOptions.CultureInvariant);
-
     /// <summary>Reads the lines of the changelog as written in the repository.</summary>
     /// <returns>The lines of <c>CHANGELOG.md</c>.</returns>
     private static string[] ReadChangelogLines()
@@ -56,7 +53,7 @@ public sealed class ReleaseMetadataTests
         var isAgpl = licence.Contains("GNU AFFERO GENERAL PUBLIC LICENSE", StringComparison.Ordinal);
         var expected = isAgpl ? "AGPL-3.0-or-later" : "Proprietary";
 
-        Assert.Equal(expected, Text(manifest, "license"));
+        Text(manifest, "license").Should().Be(expected);
     }
 
     /// <summary>
@@ -70,14 +67,14 @@ public sealed class ReleaseMetadataTests
         var minimum = Text(manifest, "minHostVersion");
         var maximum = Text(manifest, "maxHostVersion");
 
-        Assert.NotNull(minimum);
-        Assert.Matches(StrictVersion, minimum!);
+        minimum.Should().NotBeNull();
+        StrictVersion.IsMatch(minimum!).Should().BeTrue("minHostVersion is major.minor.patch");
         if (maximum is not null)
         {
-            Assert.Matches(StrictVersion, maximum);
-            Assert.True(
-                Version.Parse(maximum) >= Version.Parse(minimum!),
-                "maxHostVersion must not be below minHostVersion.");
+            StrictVersion.IsMatch(maximum).Should().BeTrue("maxHostVersion is major.minor.patch");
+            Version.Parse(maximum).Should().BeGreaterThanOrEqualTo(
+                Version.Parse(minimum!),
+                "maxHostVersion must not be below minHostVersion");
         }
     }
 
@@ -89,13 +86,12 @@ public sealed class ReleaseMetadataTests
     {
         using var manifest = PluginFiles.ParseManifest();
 
-        Assert.True(
-            manifest.RootElement.TryGetProperty("permissions", out var permissions),
-            "The manifest must state its permissions, even when it needs none.");
-        Assert.Equal(JsonValueKind.Array, permissions.ValueKind);
+        manifest.RootElement.TryGetProperty("permissions", out var permissions).Should().BeTrue(
+            "the manifest must state its permissions, even when it needs none");
+        permissions.ValueKind.Should().Be(JsonValueKind.Array);
         foreach (var permission in permissions.EnumerateArray())
         {
-            Assert.Contains(permission.GetString() ?? string.Empty, KnownPermissions);
+            KnownPermissions.Should().Contain(permission.GetString() ?? string.Empty);
         }
     }
 
@@ -107,12 +103,12 @@ public sealed class ReleaseMetadataTests
         var documentation = Text(manifest, "documentationUrl");
         var support = Text(manifest, "supportUrl");
 
-        Assert.NotNull(documentation);
-        Assert.StartsWith("https://", documentation!, StringComparison.Ordinal);
-        Assert.NotNull(support);
+        documentation.Should().NotBeNull();
+        documentation!.Should().StartWith("https://");
+        support.Should().NotBeNull();
         var isHttps = support!.StartsWith("https://", StringComparison.Ordinal);
         var isMail = support.StartsWith("mailto:", StringComparison.Ordinal);
-        Assert.True(isHttps || isMail, "supportUrl must be an https address or a mailto address.");
+        (isHttps || isMail).Should().BeTrue("supportUrl must be an https address or a mailto address");
     }
 
     /// <summary>
@@ -125,21 +121,13 @@ public sealed class ReleaseMetadataTests
         using var manifest = PluginFiles.ParseManifest();
         var lines = ReadChangelogLines();
 
-        // A manifest that keeps a placeholder version (the release workflow fills it from the tag) is checked against
-        // the newest section.
-        var version = Text(manifest, "version");
-        if (version is null or "0.0.0")
-        {
-            version = lines.Select(line => VersionHeading.Match(line)).First(match => match.Success).Groups[1].Value;
-        }
-
-        var heading = "## [" + version + "]";
+        var heading = "## [" + Text(manifest, "version") + "]";
         var start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));
-        Assert.True(start >= 0, "CHANGELOG.md has no section '" + heading + "'.");
+        start.Should().BeGreaterThanOrEqualTo(0, "CHANGELOG.md needs a section '" + heading + "'");
 
         var section = lines.Skip(start + 1).TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal));
         var notes = string.Join('\n', section).Trim();
 
-        Assert.InRange(notes.Length, MinNotesLength, MaxNotesLength);
+        notes.Length.Should().BeInRange(MinNotesLength, MaxNotesLength);
     }
 }

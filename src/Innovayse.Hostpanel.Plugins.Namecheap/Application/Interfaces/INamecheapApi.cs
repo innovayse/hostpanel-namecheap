@@ -55,9 +55,10 @@ public interface INamecheapApi
     /// <param name="status">The kind of transfer to look among.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The entry for exactly that name, an accepted reply without a value when the list holds none, or a refusal.
+    /// The name as the list spells it for exactly that name, an accepted reply without a value when the list holds
+    /// none, or a refusal.
     /// </returns>
-    Task<NamecheapReply<NamecheapTransferEntry>> FindTransferAsync(
+    Task<NamecheapReply<string>> FindTransferAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
         NamecheapTransferStatus status,

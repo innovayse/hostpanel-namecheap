@@ -1,4 +1,5 @@
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
+using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Xml;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Tests.Infrastructure;
@@ -22,7 +23,7 @@ public sealed class NamecheapResponseReaderTests
     [InlineData("""<ApiResponse Status="ok"><CommandResponse><Thing A="1" /></CommandResponse></ApiResponse>""")]
     public void Read_GivesTheResultOfAnOkAnswer(string body)
     {
-        var response = NamecheapResponseReader.Read(body, Command);
+        var response = NamecheapResponseReader.Read(new StringReader(body), Command);
 
         response.ErrorNumber.Should().BeNull();
         response.CommandResponse.Child("thing").Attr("a").Should().Be("1");
@@ -37,7 +38,7 @@ public sealed class NamecheapResponseReaderTests
             <Error Number="3019166">Sentence about a domain</Error></Errors></ApiResponse>
             """;
 
-        var response = NamecheapResponseReader.Read(body, Command);
+        var response = NamecheapResponseReader.Read(new StringReader(body), Command);
 
         response.ErrorNumber.Should().Be("3019166");
         response.CommandResponse.Should().BeNull();
@@ -55,7 +56,7 @@ public sealed class NamecheapResponseReaderTests
     public void Read_ReadsAnUnreadableErrorNumberAsUnknown(string error)
     {
         var response = NamecheapResponseReader.Read(
-            $"""<ApiResponse Status="ERROR"><Errors>{error}</Errors></ApiResponse>""",
+            new StringReader($"""<ApiResponse Status="ERROR"><Errors>{error}</Errors></ApiResponse>"""),
             Command);
 
         response.ErrorNumber.Should().Be("0");
@@ -71,7 +72,7 @@ public sealed class NamecheapResponseReaderTests
     [InlineData("""<ApiResponse />""")]
     public void Read_ThrowsForABodyThatIsNotTheEnvelope(string body)
     {
-        var act = () => NamecheapResponseReader.Read(body, Command);
+        var act = () => NamecheapResponseReader.Read(new StringReader(body), Command);
 
         var thrown = act.Should().Throw<NamecheapUnexpectedReplyException>().Which;
 
@@ -88,7 +89,22 @@ public sealed class NamecheapResponseReaderTests
             <ApiResponse Status="OK"><CommandResponse>&secret;</CommandResponse></ApiResponse>
             """;
 
-        var act = () => NamecheapResponseReader.Read(body, Command);
+        var act = () => NamecheapResponseReader.Read(new StringReader(body), Command);
+
+        act.Should().Throw<NamecheapUnexpectedReplyException>();
+    }
+
+    /// <summary>
+    /// A document longer than the limit is not read to its end: it is an unexpected reply, not a failure of the
+    /// parser that escapes untyped.
+    /// </summary>
+    [Fact]
+    public void Read_ThrowsForADocumentBeyondTheSizeLimit()
+    {
+        var text = new string('x', (int)NamecheapResponseLimit.Max);
+        var body = $"""<ApiResponse Status="OK"><CommandResponse>{text}</CommandResponse></ApiResponse>""";
+
+        var act = () => NamecheapResponseReader.Read(new StringReader(body), Command);
 
         act.Should().Throw<NamecheapUnexpectedReplyException>();
     }

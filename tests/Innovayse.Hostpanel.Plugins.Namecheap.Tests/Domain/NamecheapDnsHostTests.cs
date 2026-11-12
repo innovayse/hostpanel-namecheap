@@ -100,4 +100,15 @@ public sealed class NamecheapDnsHostTests
         new NamecheapDnsHost("2", "@", "MX", "mail.example.test", 300, 10).ToRecord()!.Priority.Should().Be(10);
         new NamecheapDnsHost("3", "@", "CAA", "0 issue \"ca.example.test\"", 300, null).ToRecord().Should().BeNull();
     }
+
+    /// <summary>A record type the SDK does not define is not guessed at: spelling it throws.</summary>
+    [Fact]
+    public void TryFrom_WithATypeTheSdkDoesNotDefine_Throws()
+    {
+        var unknown = new RegistrarDnsRecord(null, (RegistrarDnsRecordType)int.MaxValue, "www", "192.0.2.1", 300, null);
+
+        var act = () => NamecheapDnsHost.TryFrom(unknown);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
 }

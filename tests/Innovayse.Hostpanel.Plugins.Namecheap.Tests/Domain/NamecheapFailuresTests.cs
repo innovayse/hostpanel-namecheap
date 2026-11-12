@@ -19,7 +19,6 @@ public sealed class NamecheapFailuresTests
     [InlineData("2010324", NamecheapFailure.ContactInvalid)]
     [InlineData("2011168", NamecheapFailure.NameserverInvalid)]
     [InlineData("3013288", NamecheapFailure.DnsRecordInvalid)]
-    [InlineData("2030166", NamecheapFailure.AccessDenied)]
     [InlineData("2033409", NamecheapFailure.AccessDenied)]
     public void Classify_MapsTheListedNumbers(string number, NamecheapFailure expected)
     {
@@ -33,7 +32,6 @@ public sealed class NamecheapFailuresTests
     [InlineData("1011102")]
     [InlineData("1017150")]
     [InlineData("1019103")]
-    [InlineData("4011103")]
     public void Classify_ReadsTheListedAuthenticationNumbersAsAccessDenied(string number)
     {
         NamecheapFailures.Classify(number).Should().Be(NamecheapFailure.AccessDenied);
@@ -41,7 +39,9 @@ public sealed class NamecheapFailuresTests
 
     /// <summary>
     /// The numbers Namecheap documents as unknown or upstream errors, and any number that is not listed, are no
-    /// refusal: they say nothing about whether the command was carried out.
+    /// refusal: they say nothing about whether the command was carried out. So are the two numbers whose meaning
+    /// differs from command to command (<c>2030166</c> and <c>4011103</c>): a table with no command in it cannot read
+    /// them, so they fail closed.
     /// </summary>
     /// <param name="number">The error number.</param>
     [Theory]
@@ -53,6 +53,8 @@ public sealed class NamecheapFailuresTests
     [InlineData("2528166")]
     [InlineData("1011150")]
     [InlineData("1059999")]
+    [InlineData("2030166")]
+    [InlineData("4011103")]
     [InlineData("0")]
     public void Classify_DoesNotTakeAnUnlistedNumberForARefusal(string number)
     {

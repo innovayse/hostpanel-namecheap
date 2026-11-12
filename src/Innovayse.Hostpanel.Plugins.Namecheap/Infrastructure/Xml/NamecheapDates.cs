@@ -11,10 +11,10 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Xml;
 internal static class NamecheapDates
 {
     /// <summary>The narrow no-break space a server may put before the AM or PM designator.</summary>
-    private const char NarrowNoBreakSpace = ' ';
+    private const char NarrowNoBreakSpace = '\u202F';
 
     /// <summary>The no-break space a server may put where a plain space belongs.</summary>
-    private const char NoBreakSpace = ' ';
+    private const char NoBreakSpace = '\u00A0';
 
     /// <summary>Reads a date.</summary>
     /// <param name="raw">The text Namecheap sent; may be absent or malformed.</param>
