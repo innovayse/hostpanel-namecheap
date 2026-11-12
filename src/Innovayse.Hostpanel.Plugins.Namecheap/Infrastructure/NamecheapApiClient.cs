@@ -647,6 +647,11 @@ internal sealed class NamecheapApiClient : INamecheapApi
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
+        if (response.Content.Headers.ContentLength > NamecheapResponseLimit.Max)
+        {
+            throw new NamecheapUnexpectedReplyException(command);
+        }
+
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         using var buffer = await ReadWithinLimitAsync(stream, command, ct);
         using var body = new StreamReader(buffer);
@@ -654,8 +659,9 @@ internal sealed class NamecheapApiClient : INamecheapApi
     }
 
     /// <summary>
-    /// Reads an answer into memory, but never more than <see cref="NamecheapResponseLimit.Max"/> bytes: a larger
-    /// answer is refused as soon as it is seen to be larger, whatever it announced, so it cannot fill the memory.
+    /// Reads an answer into memory, but never more than <see cref="NamecheapResponseLimit.Max"/> bytes: an answer
+    /// that announced no length, or a false one, is refused as soon as it is seen to be larger, so it cannot fill the
+    /// memory.
     /// </summary>
     /// <param name="source">The body of the answer.</param>
     /// <param name="command">The command, for the exception.</param>
@@ -664,6 +670,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
     /// <exception cref="NamecheapUnexpectedReplyException">The body is larger than the limit.</exception>
     private static async Task<MemoryStream> ReadWithinLimitAsync(Stream source, string command, CancellationToken ct)
     {
+        // The XML reader limits characters to the same figure, which is the backstop for a multibyte body.
         var buffer = new MemoryStream();
         var chunk = new byte[ReadChunkSize];
         int read;
