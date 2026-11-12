@@ -6,10 +6,20 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1]
+
 ### Changed
 
+- Built on `Hostpanel.Sdk` 3.7.0, pinned as `[3.7.0]`.
+- The mask printed in place of a secret is `SecretMask.Text` of the SDK, not a private copy in `NamecheapConnection`.
+- The call to Namecheap uses `PluginHttp` of the SDK for the send, the bounded read of the body and the final host
+  check, which the client lacked, instead of a hand written read. The send and the read each have a deadline of 60
+  seconds. A refused or dropped connection or a missed deadline arrives as a `PluginHttpException`, which the
+  connection test reports as unreachable. An answer that is too large or from another address is a
+  `NamecheapUnexpectedReplyException`, mapped in one place.
 - An answer whose announced length is above the size limit is refused before any of it is read. An answer that
   announces no length, or a false one, is still refused as soon as it is seen to be larger.
+- The tests run `PluginHttpContract.AssertRedirectIsNotFollowedAsync` on the transport.
 
 ## [1.0.0]
 

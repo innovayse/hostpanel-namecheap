@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 using Hostpanel.Sdk.Plugins.Registrar;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Domain;
@@ -10,9 +11,6 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 /// <param name="Endpoint">The absolute https address of the API, without a query.</param>
 public sealed record NamecheapConnection(string ApiUser, string ApiKey, string ClientIp, string Endpoint)
 {
-    /// <summary>The mask printed instead of a secret.</summary>
-    private const string Mask = "***";
-
     /// <summary>
     /// Builds the connection from what the host saved. An account that cannot be used is refused here, so no command is
     /// sent with half an account. Namecheap asks for the calling address with every command, so it is required too.
@@ -45,8 +43,8 @@ public sealed record NamecheapConnection(string ApiUser, string ApiKey, string C
     /// <returns>Always <see langword="true"/>: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)
     {
-        builder.Append("ApiUser = ").Append(Mask);
-        builder.Append(", ApiKey = ").Append(Mask);
+        builder.Append("ApiUser = ").Append(SecretMask.Text);
+        builder.Append(", ApiKey = ").Append(SecretMask.Text);
         builder.Append(", ClientIp = ").Append(ClientIp);
         builder.Append(", Endpoint = ").Append(Endpoint);
         return true;

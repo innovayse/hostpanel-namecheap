@@ -1,5 +1,6 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
@@ -222,7 +223,8 @@ public sealed class NamecheapPurchaseTests
 
         var act = () => harness.Plugin.RegisterAsync(Register("fresh.com"), CancellationToken.None);
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        var thrown = (await act.Should().ThrowAsync<PluginHttpException>()).Which;
+        thrown.Fault.Should().Be(PluginHttpFault.Transport);
     }
 
     /// <summary>An answer that is not XML is an unknown outcome, and its text is not repeated.</summary>

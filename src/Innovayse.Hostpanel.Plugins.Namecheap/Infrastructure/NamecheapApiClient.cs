@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Application.Interfaces;
@@ -36,9 +38,6 @@ internal sealed class NamecheapApiClient : INamecheapApi
 
     /// <summary>The most pages read for one name before the answer is taken as not what Namecheap promises.</summary>
     private const int MaxListPages = 20;
-
-    /// <summary>The number of bytes read from an answer at a time.</summary>
-    private const int ReadChunkSize = 81920;
 
     /// <summary>The result element of a registration and the attribute that confirms it.</summary>
     private const string RegisterResult = "DomainCreateResult";
@@ -91,6 +90,9 @@ internal sealed class NamecheapApiClient : INamecheapApi
     /// <summary>The host's transport; it hands out a fresh client for each call.</summary>
     private readonly IPanelTransport _transport;
 
+    /// <summary>The bounded send and read of the SDK, on the system clock.</summary>
+    private readonly PluginHttp _http = new(TimeProvider.System);
+
     /// <summary>Structured logger for the outcome of each call.</summary>
     private readonly ILogger _logger;
 
@@ -129,7 +131,8 @@ internal sealed class NamecheapApiClient : INamecheapApi
     }
 
     /// <inheritdoc/>
-    /// <exception cref="HttpRequestException">The request failed or Namecheap answered an error status.</exception>
+    /// <exception cref="HttpRequestException">Namecheap answered an error status.</exception>
+    /// <exception cref="PluginHttpException">The request did not complete or ran past its deadline.</exception>
     /// <exception cref="NamecheapUnexpectedReplyException">
     /// The answer is not Namecheap's, or the list has more pages than are read.
     /// </exception>
@@ -167,7 +170,8 @@ internal sealed class NamecheapApiClient : INamecheapApi
     }
 
     /// <inheritdoc/>
-    /// <exception cref="HttpRequestException">The request failed or Namecheap answered an error status.</exception>
+    /// <exception cref="HttpRequestException">Namecheap answered an error status.</exception>
+    /// <exception cref="PluginHttpException">The request did not complete or ran past its deadline.</exception>
     /// <exception cref="NamecheapUnexpectedReplyException">
     /// The answer is not Namecheap's, or the list has more pages than are read.
     /// </exception>
@@ -499,7 +503,8 @@ internal sealed class NamecheapApiClient : INamecheapApi
     }
 
     /// <inheritdoc/>
-    /// <exception cref="HttpRequestException">The request failed or Namecheap answered an error status.</exception>
+    /// <exception cref="HttpRequestException">Namecheap answered an error status.</exception>
+    /// <exception cref="PluginHttpException">The request did not complete or ran past its deadline.</exception>
     /// <exception cref="NamecheapUnexpectedReplyException">
     /// The answer is not Namecheap's, or does not say how many domains the account holds.
     /// </exception>
@@ -618,7 +623,8 @@ internal sealed class NamecheapApiClient : INamecheapApi
     /// <param name="parameters">The parameters of the command; not changed.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The parsed answer.</returns>
-    /// <exception cref="HttpRequestException">The request failed or Namecheap answered an error status.</exception>
+    /// <exception cref="HttpRequestException">Namecheap answered an error status.</exception>
+    /// <exception cref="PluginHttpException">The request did not complete or ran past its deadline.</exception>
     /// <exception cref="NamecheapUnexpectedReplyException">
     /// The answer is not Namecheap's envelope, or is larger than <see cref="NamecheapResponseLimit.Max"/>.
     /// </exception>
@@ -643,50 +649,31 @@ internal sealed class NamecheapApiClient : INamecheapApi
 
         // The client is not disposed: the host owns the connection pool behind it.
         var client = _transport.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(form) };
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        response.EnsureSuccessStatusCode();
-
-        if (response.Content.Headers.ContentLength > NamecheapResponseLimit.Max)
+        var address = new Uri(url);
+        using var request = new HttpRequestMessage(HttpMethod.Post, address)
         {
+            Content = new FormUrlEncodedContent(form),
+        };
+        try
+        {
+            using var response = await _http.SendAsync(client, request, NamecheapResponseLimit.Deadline, ct);
+            PluginHttp.EnsureFinalHost(response, address);
+            response.EnsureSuccessStatusCode();
+
+            var bytes = await _http.ReadBoundedAsync(
+                response,
+                NamecheapResponseLimit.Max,
+                NamecheapResponseLimit.Deadline,
+                ct);
+            using var body = new StreamReader(new MemoryStream(bytes));
+            return NamecheapResponseReader.Read(body, command);
+        }
+        catch (PluginHttpException exception) when (exception.Fault is PluginHttpFault.TooLarge
+            or PluginHttpFault.UnexpectedHost)
+        {
+            // An answer that is too large or from another address is not Namecheap's: the outcome is not known.
             throw new NamecheapUnexpectedReplyException(command);
         }
-
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        using var buffer = await ReadWithinLimitAsync(stream, command, ct);
-        using var body = new StreamReader(buffer);
-        return NamecheapResponseReader.Read(body, command);
-    }
-
-    /// <summary>
-    /// Reads an answer into memory, but never more than <see cref="NamecheapResponseLimit.Max"/> bytes: an answer
-    /// that announced no length, or a false one, is refused as soon as it is seen to be larger, so it cannot fill the
-    /// memory.
-    /// </summary>
-    /// <param name="source">The body of the answer.</param>
-    /// <param name="command">The command, for the exception.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>The body, positioned at its start.</returns>
-    /// <exception cref="NamecheapUnexpectedReplyException">The body is larger than the limit.</exception>
-    private static async Task<MemoryStream> ReadWithinLimitAsync(Stream source, string command, CancellationToken ct)
-    {
-        // The XML reader limits characters to the same figure, which is the backstop for a multibyte body.
-        var buffer = new MemoryStream();
-        var chunk = new byte[ReadChunkSize];
-        int read;
-        while ((read = await source.ReadAsync(chunk, ct)) > 0)
-        {
-            if (buffer.Length + read > NamecheapResponseLimit.Max)
-            {
-                await buffer.DisposeAsync();
-                throw new NamecheapUnexpectedReplyException(command);
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        buffer.Position = 0;
-        return buffer;
     }
 
     /// <summary>Reads the refusal out of an answer and logs its number.</summary>
@@ -722,7 +709,8 @@ internal sealed class NamecheapApiClient : INamecheapApi
     /// <param name="read">Reads the value out of the <c>CommandResponse</c> element.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The reply.</returns>
-    /// <exception cref="HttpRequestException">The request failed or Namecheap answered an error status.</exception>
+    /// <exception cref="HttpRequestException">Namecheap answered an error status.</exception>
+    /// <exception cref="PluginHttpException">The request did not complete or ran past its deadline.</exception>
     /// <exception cref="NamecheapUnexpectedReplyException">
     /// The answer is not Namecheap's, or its error number is not a listed refusal.
     /// </exception>

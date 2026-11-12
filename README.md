@@ -3,7 +3,7 @@
 [Hostpanel](https://github.com/innovayse/hostpanel) |
 [Documentation](https://hostpanel.innovayse.com/docs/)
 
-Owned and published by Innovayse. The [Namecheap](https://www.namecheap.com) domain registrar for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable registrar plugin. It is the Namecheap provider that was built into the host, moved into its own package. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.6.0) and does not reference the host.
+Owned and published by Innovayse. The [Namecheap](https://www.namecheap.com) domain registrar for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable registrar plugin. It is the Namecheap provider that was built into the host, moved into its own package. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.7.0) and does not reference the host.
 
 ## What it does
 

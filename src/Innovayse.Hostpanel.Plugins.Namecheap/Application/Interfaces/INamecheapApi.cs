@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain.Enums;
@@ -11,8 +12,9 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Application.Interfaces;
 /// is not a listed refusal, or a purchase was not confirmed.
 /// </summary>
 /// <remarks>
-/// Every call throws <see cref="HttpRequestException"/> when the request failed or Namecheap answered an error status,
-/// and <see cref="NamecheapUnexpectedReplyException"/> when the answer was not what its API promises.
+/// Every call throws <see cref="HttpRequestException"/> when Namecheap answered an error status,
+/// <see cref="PluginHttpException"/> when the request did not complete or ran past its deadline, and
+/// <see cref="NamecheapUnexpectedReplyException"/> when the answer was not what its API promises.
 /// </remarks>
 public interface INamecheapApi
 {
