@@ -1,5 +1,5 @@
-using Hostpanel.Sdk.Plugins.Registrar;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Namecheap.Tests.Fixtures;
 
