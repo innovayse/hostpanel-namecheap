@@ -6,6 +6,10 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Tests that a domain stored with Namecheap's domain number, or with a blank reference, keeps renewing and keeps its stored reference, so domains the host registered before the switch carry over.
+
 ## [1.0.1]
 
 ### Changed

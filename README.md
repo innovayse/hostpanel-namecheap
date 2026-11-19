@@ -73,6 +73,11 @@ Purchases:
 * **Transfer.** `Years=1` and `WGenable` are sent (the built in provider omitted them). A transfer in progress or a held domain is found first. An accepted transfer is answered as still being worked on.
 * **Renew.** The expiry is read first and a repeat is answered as already applied. A domain Namecheap does not hold is not found.
 
+Domains the host already holds:
+
+* **Settings.** A saved account is read under the keys the built in provider stored: `api_username`, `api_key` and `client_ip`. Nothing has to be entered again.
+* **Stored references.** The built in provider stored Namecheap's domain number (or the name) as the reference of a domain. The plugin addresses every command by the domain name, never by the reference, so such a domain keeps renewing. The stored reference is handed back unchanged by a renewal and an order check, and a blank one is answered with the name. Tests pin this.
+
 Settings of a domain:
 
 * **Auto renewal and authorization code.** The built in provider sent `namecheap.domains.setAutoRenew` and `namecheap.domains.getEPPCode`, which are not in Namecheap's published API. Both are answered as not supported, and so is cancelling a transfer, as before.
