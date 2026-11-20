@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "namecheap",
   "name": "Namecheap",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "Innovayse",
   "description": "Domain registrar through the Namecheap API: availability, registration, transfer in, renewal, lock, privacy, contacts, nameservers, DNS records, email forwarding, WHOIS and the price list.",
   "type": "Registrar",

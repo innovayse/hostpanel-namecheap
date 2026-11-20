@@ -3,7 +3,7 @@
 [Hostpanel](https://github.com/innovayse/hostpanel) |
 [Documentation](https://hostpanel.innovayse.com/docs/)
 
-Owned and published by Innovayse. The [Namecheap](https://www.namecheap.com) domain registrar for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable registrar plugin. It is the Namecheap provider that was built into the host, moved into its own package. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.7.0) and does not reference the host.
+Owned and published by Innovayse. The [Namecheap](https://www.namecheap.com) domain registrar for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable registrar plugin. It is the Namecheap provider that was built into the host, moved into its own package. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.10.0) and does not reference the host.
 
 ## What it does
 
@@ -102,6 +102,8 @@ Additions:
 
 The SDK lets the host renew without the expiry it held before the first call (`CurrentExpiresAt` is empty). A renewal charges the account every time, and the only way the plugin can tell a repeat from a first call is to compare the expiry Namecheap reports with the held one plus the years. Without the held expiry there is nothing to compare: the domain is renewed at once, and a repeat of that call after an answer that was lost renews and charges again. A host that renews through this plugin should always send the expiry it held.
 
+**Decision.** The plugin does not refuse such a renewal. Refusing it would stop every renewal from a host that does not send the expiry, and a renewal the customer has paid for must not fail for a reason on the host side. The requirement is therefore the host's: send `CurrentExpiresAt` with every renewal. A test pins the behaviour (`Renew_WithoutTheHeldExpiry_RenewsOnEveryCall`). When the host holds an expiry and Namecheap lists the domain without one, the call throws and nothing is bought, as before.
+
 ### Calls the host's transport must not redirect
 
 The API key is sent in the body of the request, never in the address. A redirect would send that body, key included, to the address it points to, so the host's transport for plugins must not follow redirects. The plugin cannot enforce this itself: it never builds a handler and only uses the client the transport gives it.
@@ -123,7 +125,7 @@ The plugin was written against the response shapes of Namecheap's published API 
 
 ## Host version
 
-`minHostVersion` in `plugin.json` is `0.4.0`, the value the other Hostpanel plugins carry. It must be raised to the first host version that loads registrar plugins (`IRegistrarOperationsPlugin`) once there is one. The host does not load them yet, so this plugin does nothing on a host today.
+`minHostVersion` in `plugin.json` is `0.4.0`, the value the other Hostpanel plugins carry. The plugin uses no member of the SDK that was added after 3.7.0, so the newer pin of 3.10.0 does not raise it. It has to be raised to the first host version that loads registrar plugins (`IRegistrarOperationsPlugin`). That version does not exist yet: when this was last checked, host 0.7.2, no code of the host outside the SDK refers to `IRegistrarOperationsPlugin`, so the host still uses its own registrar providers and this plugin does nothing on a host today.
 
 ## Develop
 
