@@ -6,8 +6,17 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0]
+
+### Changed
+
+- `NamecheapApiClient` is split along the existing readers: `NamecheapForms` spells the parameters of each command, `NamecheapRequestSender` adds the credentials and sends the request, `NamecheapAnswers` decides what an answer means (a refusal, a confirmed change, the last page of a list), and the paging numbers and the result element names are named in `NamecheapPaging` and `NamecheapResults`. The client keeps one method per operation. Nothing a caller sees changes.
+- Built on `Hostpanel.Sdk` 3.10.0, pinned as `[3.10.0]`. The plugin uses no member added after 3.7.0, so `minHostVersion` is unchanged. The README paragraph about the host version now names what was checked: host 0.7.2 does not load registrar plugins yet, so the paragraph stays and `minHostVersion` is not raised.
+- A renewal without the expiry the host held stays a renewal at once, now as a written decision: the host must send `CurrentExpiresAt`, and a repeat of a call without it after a lost answer charges again. The README states it and a test pins it.
+
 ### Added
 
+- Tests for the readers of the host records, the contact, the domains and the price list, for the parameters of each command and for the meaning of an answer.
 - Tests that a domain stored with Namecheap's domain number, or with a blank reference, keeps renewing and keeps its stored reference, so domains the host registered before the switch carry over.
 
 ## [1.0.1]
