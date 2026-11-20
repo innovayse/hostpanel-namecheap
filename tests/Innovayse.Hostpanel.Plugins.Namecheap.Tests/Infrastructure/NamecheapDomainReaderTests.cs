@@ -41,7 +41,7 @@ public sealed class NamecheapDomainReaderTests
     [InlineData("""Available="true" ErrorNo="2030166" """, false)]
     public void ReadAvailability_ReadsTheVerdict(string attributes, bool expected)
     {
-        NamecheapDomainReader.ReadAvailability(Check(attributes), Name, Command).Available.Should().Be(expected);
+        NamecheapDomainReader.ReadAvailability(Check(attributes), Name, Command).IsAvailable.Should().Be(expected);
     }
 
     /// <summary>An answer with no result for the name, or a result that does not say, is not read as unavailable.</summary>
