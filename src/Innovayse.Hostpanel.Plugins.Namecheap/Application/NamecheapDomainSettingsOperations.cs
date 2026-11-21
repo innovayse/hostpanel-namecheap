@@ -146,26 +146,34 @@ internal sealed class NamecheapDomainSettingsOperations
             context.Domain.Name,
             async (connection, domain) =>
             {
-                if (!NamecheapContacts.IsComplete(context.Contact))
+                if (!NamecheapExtendedAttributes.AreSendable(context.ExtendedAttributes))
+                {
+                    return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.Other);
+                }
+
+                var contacts = NamecheapContactSet.From(context.Contact, context.RoleContacts);
+                if (!contacts.IsComplete())
                 {
                     return NamecheapOutcomes.ActionRefused(RegistrarRefusalReason.ContactInvalid);
                 }
 
                 // A change of registrant can start a transfer lock at the registry, so an unchanged contact is not sent
-                // again.
+                // again. Only the registrant can be read back, so a set whose other roles differ from it is always
+                // sent.
                 var current = await _api.GetContactAsync(connection, domain, ct);
                 if (current.Failure is { } failure)
                 {
                     return NamecheapOutcomes.ActionFailure(failure);
                 }
 
-                if (current.Value is { } existing && NamecheapContacts.AreSame(existing, context.Contact))
+                if (contacts.IsRegistrantOnly()
+                    && current.Value is { } existing
+                    && NamecheapContacts.AreSame(existing, context.Contact))
                 {
                     return OperationResult<RegistrarRefusalReason>.AlreadyDone();
                 }
 
-                return NamecheapOutcomes.ActionResult(
-                    await _api.SetContactAsync(connection, domain, context.Contact, ct));
+                return NamecheapOutcomes.ActionResult(await _api.SetContactAsync(connection, domain, contacts, ct));
             });
     }
 

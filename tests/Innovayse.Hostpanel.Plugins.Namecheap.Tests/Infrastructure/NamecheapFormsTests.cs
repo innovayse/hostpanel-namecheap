@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
@@ -81,7 +82,9 @@ public sealed class NamecheapFormsTests
     {
         string[] nameservers = ["ns1.example.test", "ns2.example.test"];
 
-        var form = NamecheapForms.Register(Domain, 2, true, nameservers, NamecheapSamples.Contact());
+        var contacts = NamecheapContactSet.From(NamecheapSamples.Contact(), RegistrarRoleContacts.None);
+
+        var form = NamecheapForms.Register(Domain, 2, true, nameservers, contacts);
 
         form[NamecheapFields.Years].Should().Be("2");
         form[NamecheapFields.AddFreeWhoisguard].Should().Be("yes");
@@ -94,7 +97,9 @@ public sealed class NamecheapFormsTests
     [Fact]
     public void Register_WithoutNameserversOrPrivacy_LeavesTheNameserversOut_AndSaysNo()
     {
-        var form = NamecheapForms.Register(Domain, 1, false, [], NamecheapSamples.Contact());
+        var contacts = NamecheapContactSet.From(NamecheapSamples.Contact(), RegistrarRoleContacts.None);
+
+        var form = NamecheapForms.Register(Domain, 1, false, [], contacts);
 
         form.Should().NotContainKey(NamecheapFields.Nameservers);
         form[NamecheapFields.AddFreeWhoisguard].Should().Be("no");
@@ -162,10 +167,57 @@ public sealed class NamecheapFormsTests
     [Fact]
     public void Contact_CarriesTheDomainAndTheContact()
     {
-        var form = NamecheapForms.Contact(Domain, NamecheapSamples.Contact());
+        var contacts = NamecheapContactSet.From(NamecheapSamples.Contact(), RegistrarRoleContacts.None);
+
+        var form = NamecheapForms.Contact(Domain, contacts);
 
         form[NamecheapFields.DomainName].Should().Be("example.co.uk");
         form.Values.Should().Contain(NamecheapSamples.ContactEmail);
+    }
+
+    /// <summary>
+    /// Each role of a registration gets its own contact under its own prefix: the technical, administrative and billing
+    /// prefixes carry the role contacts and the registrant prefix carries the registrant.
+    /// </summary>
+    [Fact]
+    public void Register_WritesEachRoleFromItsOwnContact()
+    {
+        var roles = new RegistrarRoleContacts(null, NamecheapSamples.OtherContact(), null);
+
+        var form = NamecheapForms.Register(
+            Domain,
+            1,
+            false,
+            [],
+            NamecheapContactSet.From(NamecheapSamples.Contact(), roles));
+
+        form[NamecheapFields.RegistrantRole + NamecheapFields.ContactEmail].Should().Be(NamecheapSamples.ContactEmail);
+        form[NamecheapFields.AdminRole + NamecheapFields.ContactEmail].Should().Be(NamecheapSamples.ContactEmail);
+        form[NamecheapFields.TechRole + NamecheapFields.ContactEmail].Should().Be(NamecheapSamples.OtherContactEmail);
+        form[NamecheapFields.BillingRole + NamecheapFields.ContactEmail].Should().Be(NamecheapSamples.ContactEmail);
+    }
+
+    /// <summary>A contact change writes the contact of each role the same way.</summary>
+    [Fact]
+    public void Contact_WritesEachRoleFromItsOwnContact()
+    {
+        var roles = new RegistrarRoleContacts(NamecheapSamples.OtherContact(), null, NamecheapSamples.OtherContact());
+
+        var form = NamecheapForms.Contact(Domain, NamecheapContactSet.From(NamecheapSamples.Contact(), roles));
+
+        form[NamecheapFields.AdminRole + NamecheapFields.ContactFirstName].Should().Be("Tom");
+        form[NamecheapFields.TechRole + NamecheapFields.ContactFirstName]
+            .Should().Be(NamecheapSamples.ContactFirstName);
+        form[NamecheapFields.BillingRole + NamecheapFields.ContactFirstName].Should().Be("Tom");
+    }
+
+    /// <summary>A list without a search term leaves the field out, with one it is sent.</summary>
+    [Fact]
+    public void List_SendsTheSearchTermOnlyWhenThereIsOne()
+    {
+        NamecheapForms.List(null, 2, 100).Should().NotContainKey(NamecheapFields.SearchTerm);
+        NamecheapForms.List(string.Empty, 2, 100).Should().NotContainKey(NamecheapFields.SearchTerm);
+        NamecheapForms.List("example.com", 2, 100)[NamecheapFields.SearchTerm].Should().Be("example.com");
     }
 
     /// <summary>Custom nameservers are written as one list with the two parts of the name.</summary>

@@ -645,4 +645,93 @@ public sealed class NamecheapPurchaseTests
             .Distinct();
         listTypes.Should().BeEquivalentTo(NamecheapFields.ListInProgress, NamecheapFields.ListCancelled);
     }
+
+    /// <summary>
+    /// Role contacts go to their own prefixes; the registrant keeps its own and a role without a contact uses it.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_SendsTheRoleContactsUnderTheirOwnPrefixes()
+    {
+        var harness = new NamecheapHarness();
+        var context = Register("roles.com") with
+        {
+            RoleContacts = new RegistrarRoleContacts(null, NamecheapSamples.OtherContact(), null),
+        };
+
+        var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        var form = harness.Server.Requests.Single(request => request.Command == NamecheapCommands.Create).Form;
+        form["RegistrantEmailAddress"].Should().Be(NamecheapSamples.ContactEmail);
+        form["AdminEmailAddress"].Should().Be(NamecheapSamples.ContactEmail);
+        form["TechEmailAddress"].Should().Be(NamecheapSamples.OtherContactEmail);
+        form["AuxBillingEmailAddress"].Should().Be(NamecheapSamples.ContactEmail);
+    }
+
+    /// <summary>A role contact that is incomplete refuses the order before anything is sent.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_WithAnIncompleteRoleContact_IsRefusedAndNothingIsSent()
+    {
+        var harness = new NamecheapHarness();
+        var context = Register("roles.com") with
+        {
+            RoleContacts = new RegistrarRoleContacts(
+                null,
+                null,
+                NamecheapSamples.OtherContact() with { Phone = string.Empty }),
+        };
+
+        var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(RegistrarRefusalReason.ContactInvalid);
+        harness.Server.Requests.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A registration that carries registry attributes is refused, because the plugin cannot send them, and nothing
+    /// reaches Namecheap, not even the lookup of the account.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_WithRegistryAttributes_IsRefusedAndNothingIsSent()
+    {
+        var harness = new NamecheapHarness();
+        var context = Register("attributes.us") with
+        {
+            ExtendedAttributes = new Dictionary<string, string> { ["nexus"] = "c11" },
+        };
+
+        var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(RegistrarRefusalReason.Other);
+        harness.Server.Requests.Should().BeEmpty();
+        harness.LoggedText.Should().NotContain("c11");
+    }
+
+    /// <summary>A transfer that carries registry attributes is refused for the same reason.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Transfer_WithRegistryAttributes_IsRefusedAndNothingIsSent()
+    {
+        var harness = new NamecheapHarness();
+        var context = new RegistrarTransferContext(
+            NamecheapSamples.Connection(),
+            "moved.us",
+            NamecheapSamples.EppCode,
+            false,
+            NamecheapSamples.Contact())
+        {
+            ExtendedAttributes = new Dictionary<string, string> { ["nexus"] = "c11" },
+        };
+
+        var result = await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(RegistrarRefusalReason.Other);
+        harness.Server.Requests.Should().BeEmpty();
+    }
 }

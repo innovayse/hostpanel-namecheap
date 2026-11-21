@@ -59,6 +59,18 @@ public static class NamecheapSamples
             "US");
     }
 
+    /// <summary>The e-mail address of the contact that differs from the sample contact.</summary>
+    public const string OtherContactEmail = "tom.tech@example.test";
+
+    /// <summary>
+    /// Builds a complete contact whose details differ from <see cref="Contact"/> in every identifying field.
+    /// </summary>
+    /// <returns>The contact.</returns>
+    public static RegistrarContact OtherContact()
+    {
+        return Contact() with { FirstName = "Tom", LastName = "Tech", Email = OtherContactEmail };
+    }
+
     /// <summary>Addresses a domain the way the host does: by its name, which is also the reference.</summary>
     /// <param name="name">The domain name.</param>
     /// <returns>The domain.</returns>

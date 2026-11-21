@@ -72,9 +72,17 @@ internal sealed class NamecheapOrderOperations
                     return NamecheapOutcomes.ValueRefused<RegistrarOrder>(RegistrarRefusalReason.Other);
                 }
 
-                if (!NamecheapContacts.IsComplete(context.Contact))
+                if (!NamecheapExtendedAttributes.AreSendable(context.ExtendedAttributes))
                 {
-                    _logger.LogWarning("The registrant contact of an order is incomplete; nothing was ordered.");
+                    _logger.LogWarning(
+                        "The order carries registry attributes the plugin cannot send; nothing was ordered.");
+                    return NamecheapOutcomes.ValueRefused<RegistrarOrder>(RegistrarRefusalReason.Other);
+                }
+
+                var contacts = NamecheapContactSet.From(context.Contact, context.RoleContacts);
+                if (!contacts.IsComplete())
+                {
+                    _logger.LogWarning("A contact of an order is incomplete; nothing was ordered.");
                     return NamecheapOutcomes.ValueRefused<RegistrarOrder>(RegistrarRefusalReason.ContactInvalid);
                 }
 
@@ -97,7 +105,7 @@ internal sealed class NamecheapOrderOperations
                     context.Years,
                     context.WhoisPrivacy,
                     context.Nameservers,
-                    context.Contact,
+                    contacts,
                     ct);
                 if (created.Failure is { } failure)
                 {
@@ -110,7 +118,11 @@ internal sealed class NamecheapOrderOperations
             });
     }
 
-    /// <summary>Starts an incoming transfer, or finds the one an earlier attempt started.</summary>
+    /// <summary>
+    /// Starts an incoming transfer, or finds the one an earlier attempt started. Namecheap's transfer command takes no
+    /// contact, so the contacts of the context are not sent; registry attributes cannot be sent either, so a transfer
+    /// that carries them is refused.
+    /// </summary>
     /// <param name="context">The account, the name and the authorization code.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The order, or a refusal.</returns>
@@ -128,6 +140,13 @@ internal sealed class NamecheapOrderOperations
                 if (string.IsNullOrWhiteSpace(context.EppCode))
                 {
                     return NamecheapOutcomes.ValueRefused<RegistrarOrder>(RegistrarRefusalReason.EppCodeInvalid);
+                }
+
+                if (!NamecheapExtendedAttributes.AreSendable(context.ExtendedAttributes))
+                {
+                    _logger.LogWarning(
+                        "The transfer carries registry attributes the plugin cannot send; nothing was ordered.");
+                    return NamecheapOutcomes.ValueRefused<RegistrarOrder>(RegistrarRefusalReason.Other);
                 }
 
                 // Namecheap is not known to refuse a second order for a name already in transfer, so the account and

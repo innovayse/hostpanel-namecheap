@@ -159,6 +159,17 @@ internal static class NamecheapFields
     /// <summary>The prefix that tells Namecheap an authorization code is base64 encoded.</summary>
     public const string Base64Prefix = "base64:";
 
-    /// <summary>The roles Namecheap takes a contact for.</summary>
-    public static readonly IReadOnlyList<string> ContactRoles = ["Registrant", "Tech", "Admin", "AuxBilling"];
+    /// <summary>The prefix of the registrant contact fields.</summary>
+    public const string RegistrantRole = "Registrant";
+
+    /// <summary>The prefix of the technical contact fields.</summary>
+    public const string TechRole = "Tech";
+
+    /// <summary>The prefix of the administrative contact fields.</summary>
+    public const string AdminRole = "Admin";
+
+    /// <summary>
+    /// The prefix of the billing contact fields; Namecheap calls the billing contact the auxiliary one.
+    /// </summary>
+    public const string BillingRole = "AuxBilling";
 }

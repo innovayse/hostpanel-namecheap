@@ -11,9 +11,9 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Application;
 
 /// <summary>
 /// The Namecheap domain registrar plugin: the entry point named in <c>plugin.json</c>. It implements the domain
-/// operations of <see cref="IRegistrarOperationsPlugin"/> and the optional e-mail forwarding, DNS management and WHOIS
-/// interfaces, and hands each operation to the class that owns it. It is the one place that composes the Infrastructure
-/// client, since the host builds the plugin from its configuration and its transport.
+/// operations of <see cref="IRegistrarOperationsPlugin"/> and the optional e-mail forwarding, DNS management, WHOIS and
+/// domain list interfaces, and hands each operation to the class that owns it. It is the one place that composes the
+/// Infrastructure client, since the host builds the plugin from its configuration and its transport.
 /// </summary>
 /// <remarks>
 /// One plugin serves one Namecheap account, which arrives in every call as a <see cref="RegistrarConnection"/>; the
@@ -26,7 +26,8 @@ public sealed class NamecheapRegistrarPlugin :
     IRegistrarOperationsPlugin,
     IRegistrarEmailForwardingPlugin,
     IRegistrarDnsManagementPlugin,
-    IRegistrarWhoisPlugin
+    IRegistrarWhoisPlugin,
+    IRegistrarDomainListPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "namecheap";
@@ -46,6 +47,9 @@ public sealed class NamecheapRegistrarPlugin :
     /// <summary>The operations about the account.</summary>
     private readonly NamecheapAccountOperations _account;
 
+    /// <summary>The list of the domains the account holds.</summary>
+    private readonly NamecheapDomainListOperations _domainList;
+
     /// <summary>Initializes the plugin; the host builds it from its configuration and its transport.</summary>
     /// <param name="configuration">Composed configuration carrying the plugin settings.</param>
     /// <param name="logger">Structured logger, also used by the API client.</param>
@@ -62,6 +66,7 @@ public sealed class NamecheapRegistrarPlugin :
         _dns = new NamecheapDnsOperations(api);
         _forwarding = new NamecheapEmailForwardingOperations(api);
         _account = new NamecheapAccountOperations(api, logger);
+        _domainList = new NamecheapDomainListOperations(api);
     }
 
     /// <inheritdoc/>
@@ -279,5 +284,13 @@ public sealed class NamecheapRegistrarPlugin :
         CancellationToken ct)
     {
         return _account.GetWhoisAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<RegistrarDomainPage, RegistrarRefusalReason>> ListDomainsAsync(
+        RegistrarDomainListContext context,
+        CancellationToken ct)
+    {
+        return _domainList.ListDomainsAsync(context, ct);
     }
 }

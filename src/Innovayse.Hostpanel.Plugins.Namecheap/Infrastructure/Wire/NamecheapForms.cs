@@ -1,5 +1,4 @@
 using System.Globalization;
-using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
@@ -47,18 +46,23 @@ internal static class NamecheapForms
     }
 
     /// <summary>Starts the parameters of a search in a paged list.</summary>
-    /// <param name="searchTerm">The keyword.</param>
+    /// <param name="searchTerm">The keyword, or <see langword="null"/> to list every entry.</param>
     /// <param name="page">The page, from one.</param>
     /// <param name="pageSize">The size of a page.</param>
     /// <returns>The parameters.</returns>
-    public static Dictionary<string, string> List(string searchTerm, int page, int pageSize)
+    public static Dictionary<string, string> List(string? searchTerm, int page, int pageSize)
     {
-        return new Dictionary<string, string>(StringComparer.Ordinal)
+        var form = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            [NamecheapFields.SearchTerm] = searchTerm,
             [NamecheapFields.Page] = page.ToString(CultureInfo.InvariantCulture),
             [NamecheapFields.PageSize] = pageSize.ToString(CultureInfo.InvariantCulture),
         };
+        if (!string.IsNullOrEmpty(searchTerm))
+        {
+            form[NamecheapFields.SearchTerm] = searchTerm;
+        }
+
+        return form;
     }
 
     /// <summary>Builds the parameters of a search in the list of transfers of one kind.</summary>
@@ -93,14 +97,14 @@ internal static class NamecheapForms
     /// <param name="years">The term.</param>
     /// <param name="whoisPrivacy">Whether the free privacy subscription is added and switched on.</param>
     /// <param name="nameservers">The nameservers, or an empty list for the defaults of Namecheap.</param>
-    /// <param name="contact">The contact, which Namecheap is given for every role.</param>
+    /// <param name="contacts">The contact of each role.</param>
     /// <returns>The parameters.</returns>
     public static Dictionary<string, string> Register(
         NamecheapDomainName domain,
         int years,
         bool whoisPrivacy,
         IReadOnlyList<string> nameservers,
-        RegistrarContact contact)
+        NamecheapContactSet contacts)
     {
         var form = Domain(domain);
         form[NamecheapFields.Years] = years.ToString(CultureInfo.InvariantCulture);
@@ -111,7 +115,7 @@ internal static class NamecheapForms
             form[NamecheapFields.Nameservers] = string.Join(NamecheapFields.NameserverSeparator, nameservers);
         }
 
-        NamecheapContactForm.Add(form, contact);
+        NamecheapContactForm.Add(form, contacts);
         return form;
     }
 
@@ -173,12 +177,12 @@ internal static class NamecheapForms
 
     /// <summary>Builds the parameters of a change of the contact.</summary>
     /// <param name="domain">The name.</param>
-    /// <param name="contact">The contact, which Namecheap is given for every role.</param>
+    /// <param name="contacts">The contact of each role.</param>
     /// <returns>The parameters.</returns>
-    public static Dictionary<string, string> Contact(NamecheapDomainName domain, RegistrarContact contact)
+    public static Dictionary<string, string> Contact(NamecheapDomainName domain, NamecheapContactSet contacts)
     {
         var form = Domain(domain);
-        NamecheapContactForm.Add(form, contact);
+        NamecheapContactForm.Add(form, contacts);
         return form;
     }
 

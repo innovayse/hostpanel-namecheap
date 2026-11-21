@@ -73,14 +73,13 @@ internal sealed class NamecheapApiClient : INamecheapApi
     {
         for (var page = NamecheapPaging.FirstPage; page <= NamecheapPaging.MaxListPages; page++)
         {
-            var form = NamecheapForms.List(domain.Full, page, NamecheapPaging.ListPageSize);
-            var response = await _sender.SendAsync(connection, NamecheapCommands.GetList, form, ct);
-            if (_answers.RefusalOf(response, NamecheapCommands.GetList) is { } failure)
+            var listed = await ListDomainsPageAsync(connection, domain.Full, page, ct);
+            if (listed.Failure is { } failure)
             {
                 return NamecheapReply<NamecheapDomainSummary>.Refused(failure);
             }
 
-            var listing = NamecheapDomainReader.ReadList(response.CommandResponse, NamecheapCommands.GetList);
+            var listing = listed.Require();
 
             // The search term matches parts of names too, so only the exact name is the domain.
             var match = listing.Items.FirstOrDefault(
@@ -90,13 +89,37 @@ internal sealed class NamecheapApiClient : INamecheapApi
                 return NamecheapReply<NamecheapDomainSummary>.Answered(match);
             }
 
-            if (NamecheapAnswers.IsLastPage(listing, page, NamecheapPaging.ListPageSize))
+            if (listing.IsLast)
             {
                 return NamecheapReply<NamecheapDomainSummary>.Answered(null);
             }
         }
 
         throw new NamecheapUnexpectedReplyException(NamecheapCommands.GetList);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="HttpRequestException">Namecheap answered an error status.</exception>
+    /// <exception cref="PluginHttpException">The request did not complete or ran past its deadline.</exception>
+    /// <exception cref="NamecheapUnexpectedReplyException">The answer is not Namecheap's.</exception>
+    public async Task<NamecheapReply<NamecheapDomainPage>> ListDomainsPageAsync(
+        NamecheapConnection connection,
+        string? searchTerm,
+        int page,
+        CancellationToken ct)
+    {
+        var form = NamecheapForms.List(searchTerm, page, NamecheapPaging.ListPageSize);
+        var response = await _sender.SendAsync(connection, NamecheapCommands.GetList, form, ct);
+        if (_answers.RefusalOf(response, NamecheapCommands.GetList) is { } failure)
+        {
+            return NamecheapReply<NamecheapDomainPage>.Refused(failure);
+        }
+
+        var listing = NamecheapDomainReader.ReadList(response.CommandResponse, NamecheapCommands.GetList);
+        return NamecheapReply<NamecheapDomainPage>.Answered(
+            new NamecheapDomainPage(
+                listing.Items,
+                NamecheapAnswers.IsLastPage(listing, page, NamecheapPaging.ListPageSize)));
     }
 
     /// <inheritdoc/>
@@ -162,13 +185,13 @@ internal sealed class NamecheapApiClient : INamecheapApi
         int years,
         bool whoisPrivacy,
         IReadOnlyList<string> nameservers,
-        RegistrarContact contact,
+        NamecheapContactSet contacts,
         CancellationToken ct)
     {
         return PurchaseAsync(
             connection,
             NamecheapCommands.Create,
-            NamecheapForms.Register(domain, years, whoisPrivacy, nameservers, contact),
+            NamecheapForms.Register(domain, years, whoisPrivacy, nameservers, contacts),
             NamecheapResults.Register,
             NamecheapResults.Registered,
             _ => null,
@@ -263,13 +286,13 @@ internal sealed class NamecheapApiClient : INamecheapApi
     public Task<NamecheapReply> SetContactAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
-        RegistrarContact contact,
+        NamecheapContactSet contacts,
         CancellationToken ct)
     {
         return ChangeAsync(
             connection,
             NamecheapCommands.SetContacts,
-            NamecheapForms.Contact(domain, contact),
+            NamecheapForms.Contact(domain, contacts),
             NamecheapResults.Contact,
             NamecheapResults.Success,
             ct);
