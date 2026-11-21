@@ -6,6 +6,20 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0]
+
+### Added
+
+- The list of the domains of the account (`IRegistrarDomainListPlugin`, capability `registrarDomainList`): `namecheap.domains.getList` without a search term, 100 domains a page, with the number of the next page as the cursor. A cursor that is not a page number is refused. The lookup of one domain reads its pages through the same call.
+- Role contacts. The administrative, technical and billing contacts of a registration and of a contact change are written under the `Admin`, `Tech` and `AuxBilling` prefixes, each from its own contact, and the registrant under `Registrant`. A role without a contact uses the registrant. An incomplete contact of any role refuses the order before anything is sent.
+
+### Changed
+
+- Built on `Hostpanel.Sdk` 3.11.0, pinned as `[3.11.0]`. The settings in `plugin.json` now declare their `connectionRole`: `api_username` is the account name, `api_key` the API key, `client_ip` the calling address, `api_url` the API address and `test_mode` the test mode, so the host builds the connection from the saved settings by role. A test pins the roles. `minHostVersion` is `0.8.0`.
+- A registration, a transfer or a contact change that carries registry attributes (`ExtendedAttributes`) is refused and nothing is sent, because the plugin has no table of the parameters Namecheap takes for them. The order is never placed without the attributes the registry asked for.
+- A contact change whose other roles differ from the registrant is always sent, because only the registrant can be read back from Namecheap.
+- The incoming transfer sends no contact, because Namecheap's transfer command takes none, so the role contacts of a transfer are not used.
+
 ## [1.1.0]
 
 ### Changed

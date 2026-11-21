@@ -2,9 +2,9 @@
   "manifestVersion": 2,
   "id": "namecheap",
   "name": "Namecheap",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Innovayse",
-  "description": "Domain registrar through the Namecheap API: availability, registration, transfer in, renewal, lock, privacy, contacts, nameservers, DNS records, email forwarding, WHOIS and the price list.",
+  "description": "Domain registrar through the Namecheap API: availability, registration, transfer in, renewal, lock, privacy, contacts, nameservers, DNS records, email forwarding, WHOIS, the list of the domains of the account and the price list.",
   "type": "Registrar",
   "category": "Domains / Registrars",
   "color": "#ff5100",
@@ -13,16 +13,17 @@
   "entryPoint": "Innovayse.Hostpanel.Plugins.Namecheap.Application.NamecheapRegistrarPlugin",
   "sdkVersion": "1.0",
   "license": "AGPL-3.0-or-later",
-  "minHostVersion": "0.4.0",
+  "minHostVersion": "0.8.0",
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-namecheap#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-namecheap/issues",
   "showInIntegrations": true,
   "integrationsCategory": "Domain Registrars",
-  "capabilities": ["registrarOperations", "registrarEmailForwarding", "registrarDnsManagement", "registrarWhois"],
+  "capabilities": ["registrarOperations", "registrarEmailForwarding", "registrarDnsManagement", "registrarWhois", "registrarDomainList"],
   "settings": [
     {
       "key": "api_username",
+      "connectionRole": "accountName",
       "label": "setting.apiUsername",
       "type": "text",
       "required": true,
@@ -30,6 +31,7 @@
     },
     {
       "key": "api_key",
+      "connectionRole": "apiKey",
       "label": "setting.apiKey",
       "type": "secret",
       "required": true,
@@ -37,6 +39,7 @@
     },
     {
       "key": "client_ip",
+      "connectionRole": "clientIp",
       "label": "setting.clientIp",
       "type": "text",
       "required": true,
@@ -45,6 +48,7 @@
     },
     {
       "key": "api_url",
+      "connectionRole": "apiUrl",
       "label": "setting.apiUrl",
       "type": "url",
       "required": false,
@@ -53,6 +57,7 @@
     },
     {
       "key": "test_mode",
+      "connectionRole": "testMode",
       "label": "setting.testMode",
       "type": "boolean",
       "required": false,

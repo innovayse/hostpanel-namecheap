@@ -39,6 +39,18 @@ public interface INamecheapApi
         NamecheapDomainName domain,
         CancellationToken ct);
 
+    /// <summary>Reads one page of the account's domain list.</summary>
+    /// <param name="connection">The account.</param>
+    /// <param name="searchTerm">The keyword the names must contain, or <see langword="null"/> for every domain.</param>
+    /// <param name="page">The page, from one.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The page, or a refusal.</returns>
+    Task<NamecheapReply<NamecheapDomainPage>> ListDomainsPageAsync(
+        NamecheapConnection connection,
+        string? searchTerm,
+        int page,
+        CancellationToken ct);
+
     /// <summary>Looks for a domain in the account's list.</summary>
     /// <param name="connection">The account.</param>
     /// <param name="domain">The name.</param>
@@ -84,7 +96,7 @@ public interface INamecheapApi
     /// <param name="years">The period in years.</param>
     /// <param name="whoisPrivacy">Whether to add the free privacy subscription.</param>
     /// <param name="nameservers">The nameservers to delegate to, or an empty list for Namecheap's own.</param>
-    /// <param name="contact">The contact, sent for all four roles.</param>
+    /// <param name="contacts">The contact of each of the four roles.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The confirmed purchase, or a refusal.</returns>
     Task<NamecheapReply<NamecheapPurchase>> RegisterDomainAsync(
@@ -93,7 +105,7 @@ public interface INamecheapApi
         int years,
         bool whoisPrivacy,
         IReadOnlyList<string> nameservers,
-        RegistrarContact contact,
+        NamecheapContactSet contacts,
         CancellationToken ct);
 
     /// <summary>
@@ -166,17 +178,17 @@ public interface INamecheapApi
         CancellationToken ct);
 
     /// <summary>
-    /// Replaces the contacts of a domain. Namecheap takes four roles and the same contact is sent for each.
+    /// Replaces the contacts of a domain, the contact of each of the four roles Namecheap takes.
     /// </summary>
     /// <param name="connection">The account.</param>
     /// <param name="domain">The name.</param>
-    /// <param name="contact">The contact.</param>
+    /// <param name="contacts">The contact of each role.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or a refusal.</returns>
     Task<NamecheapReply> SetContactAsync(
         NamecheapConnection connection,
         NamecheapDomainName domain,
-        RegistrarContact contact,
+        NamecheapContactSet contacts,
         CancellationToken ct);
 
     /// <summary>Reads the nameservers of a domain.</summary>

@@ -101,6 +101,7 @@ public sealed partial class PluginManifestTests
             [PluginCapabilities.RegistrarEmailForwarding] = typeof(IRegistrarEmailForwardingPlugin),
             [PluginCapabilities.RegistrarDnsManagement] = typeof(IRegistrarDnsManagementPlugin),
             [PluginCapabilities.RegistrarWhois] = typeof(IRegistrarWhoisPlugin),
+            [PluginCapabilities.RegistrarDomainList] = typeof(IRegistrarDomainListPlugin),
         };
 
         ReadManifest().Capabilities.Should().BeEquivalentTo(expected.Keys);
@@ -139,6 +140,26 @@ public sealed partial class PluginManifestTests
         settings["test_mode"].Default.Should().Be(
             "false",
             "the live API is the default and the sandbox is chosen on purpose");
+    }
+
+    /// <summary>
+    /// The settings declare which member of the connection each one fills, so the host builds the connection from them
+    /// whatever they are called.
+    /// </summary>
+    [Fact]
+    public void Settings_DeclareTheConnectionRoleOfEverySetting()
+    {
+        var roles = ReadManifest().GetSettings()
+            .ToDictionary(setting => setting.Key, setting => setting.ConnectionRole);
+
+        roles.Should().Equal(new Dictionary<string, RegistrarConnectionRole?>
+        {
+            ["api_username"] = RegistrarConnectionRole.AccountName,
+            ["api_key"] = RegistrarConnectionRole.ApiKey,
+            ["client_ip"] = RegistrarConnectionRole.ClientIp,
+            ["api_url"] = RegistrarConnectionRole.ApiUrl,
+            ["test_mode"] = RegistrarConnectionRole.TestMode,
+        });
     }
 
     /// <summary>English, Russian and Armenian define the same keys.</summary>

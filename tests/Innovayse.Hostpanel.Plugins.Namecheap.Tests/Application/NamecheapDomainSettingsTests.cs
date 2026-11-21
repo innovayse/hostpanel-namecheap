@@ -192,6 +192,98 @@ public sealed class NamecheapDomainSettingsTests
         form["AuxBillingLastName"].Should().Be("Doe");
     }
 
+    /// <summary>
+    /// Role contacts are sent under their own prefixes, and a registrant that is unchanged does not hide a changed
+    /// role, because only the registrant can be read back.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task SetContact_WithARoleContact_IsSentEvenWhenTheRegistrantIsUnchanged()
+    {
+        var harness = new NamecheapHarness();
+        var domain = harness.Server.AddDomain(NamecheapSamples.DomainName);
+        var registrant = new Dictionary<string, string>
+        {
+            ["FirstName"] = "Jane",
+            ["LastName"] = "Doe",
+            ["OrganizationName"] = "Acme Example",
+            ["EmailAddress"] = NamecheapSamples.ContactEmail,
+            ["Phone"] = "+1.5550100123",
+            ["Address1"] = "1 Example Street",
+            ["Address2"] = string.Empty,
+            ["City"] = "Springfield",
+            ["StateProvince"] = "IL",
+            ["PostalCode"] = "62701",
+            ["Country"] = "US",
+        };
+        foreach (var (field, value) in registrant)
+        {
+            domain.Registrant[field] = value;
+        }
+
+        var result = await harness.Plugin.SetContactAsync(
+            new RegistrarContactContext(
+                NamecheapSamples.Connection(),
+                NamecheapSamples.Domain(),
+                NamecheapSamples.Contact())
+            {
+                RoleContacts = new RegistrarRoleContacts(null, NamecheapSamples.OtherContact(), null),
+            },
+            CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        var form = harness.Server.Requests.Single(request => request.Command == NamecheapCommands.SetContacts).Form;
+        form["TechEmailAddress"].Should().Be(NamecheapSamples.OtherContactEmail);
+        form["AdminEmailAddress"].Should().Be(NamecheapSamples.ContactEmail);
+    }
+
+    /// <summary>A role contact that is incomplete is refused before anything is sent.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task SetContact_WithAnIncompleteRoleContact_IsRefusedAndNothingIsSent()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.AddDomain(NamecheapSamples.DomainName);
+
+        var result = await harness.Plugin.SetContactAsync(
+            new RegistrarContactContext(
+                NamecheapSamples.Connection(),
+                NamecheapSamples.Domain(),
+                NamecheapSamples.Contact())
+            {
+                RoleContacts = new RegistrarRoleContacts(
+                    NamecheapSamples.OtherContact() with { Email = string.Empty },
+                    null,
+                    null),
+            },
+            CancellationToken.None);
+
+        result.Reason.Should().Be(RegistrarRefusalReason.ContactInvalid);
+        harness.Server.CountOf(NamecheapCommands.SetContacts).Should().Be(0);
+    }
+
+    /// <summary>A contact change that carries registry attributes is refused, because they cannot be sent.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task SetContact_WithRegistryAttributes_IsRefusedAndNothingIsSent()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.AddDomain(NamecheapSamples.DomainName);
+
+        var result = await harness.Plugin.SetContactAsync(
+            new RegistrarContactContext(
+                NamecheapSamples.Connection(),
+                NamecheapSamples.Domain(),
+                NamecheapSamples.Contact())
+            {
+                ExtendedAttributes = new Dictionary<string, string> { ["nexus"] = "c11" },
+            },
+            CancellationToken.None);
+
+        result.Reason.Should().Be(RegistrarRefusalReason.Other);
+        harness.Server.Requests.Should().BeEmpty();
+    }
+
     /// <summary>A contact that differs only in case or white space is the same contact and is not sent again.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
