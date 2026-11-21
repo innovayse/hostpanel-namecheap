@@ -3,7 +3,6 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Hostpanel.Sdk.Plugins.Results;
 using Innovayse.Hostpanel.Plugins.Namecheap.Application.Interfaces;
-using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Namecheap.Application;
 
