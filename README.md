@@ -146,7 +146,7 @@ Layout:
 src/Innovayse.Hostpanel.Plugins.Namecheap/         the plugin project: Domain, Application, Infrastructure
 tests/Innovayse.Hostpanel.Plugins.Namecheap.Tests/ tests that mirror the layers, plus the SDK contract checks and the architecture test
 plugin.json                                        manifest version 2
-assets/icon.svg                                    the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)
+assets/icon.png                                    the plugin icon named by "icon" in plugin.json (the brand's official square app icon, PNG)
 screenshots/                                       the cover and the screenshots the marketplace shows (WebP, 1600 by 1000), shipped in the package
 design/                                            the editable SVG sources of the images (not packaged)
 docs/host-removal.md                               what the host must delete when it drops its built in provider
@@ -161,7 +161,7 @@ Dependencies point inward only: Infrastructure uses Application and Domain, Appl
 
 1. Bump `version` in `plugin.json` and `Version` in `src/Innovayse.Hostpanel.Plugins.Namecheap/Innovayse.Hostpanel.Plugins.Namecheap.csproj` (a test fails when they differ) and add a `CHANGELOG.md` section headed `## [X.Y.Z]` with at least 10 characters of notes: the file ships inside the package and the release stops without it.
 2. Merge, then push a tag `v<version>` that equals the manifest version.
-3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.svg`, `screenshots/`, `LICENSE` and `NOTICE` only) and attaches the signed zip and its checksum to a GitHub release. A third job uploads that signed zip to the plugin marketplace.
+3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.png`, `screenshots/`, `LICENSE` and `NOTICE` only) and attaches the signed zip and its checksum to a GitHub release. A third job uploads that signed zip to the plugin marketplace.
 
 The signing tool is checked out from the public Hostpanel repository at the commit held in the repository variable `HOSTPANEL_SIGNER_REF`, so the format a package is signed in is the code the host verifies it with.
 
@@ -173,7 +173,7 @@ One-time repository setup, by name only:
 
 ## Brand assets
 
-The Namecheap name and logo belong to Namecheap, Inc. and are used here only to identify the service this plugin connects to; they are not licensed under this repository's license. `assets/icon.svg` is the logo file that namecheap.com itself serves for its own pages (`https://static.nc-img.com/namecheap.svg`), unaltered: only `role="img"`, the title `Namecheap` and a final newline were added. The cover and the screenshots in `screenshots/` and `design/` embed that same file without changing its shapes or colours. Namecheap publishes no separate brand asset page that the author could find; the logo should be replaced by the file from Namecheap's brand assets if they publish one.
+The Namecheap name and logo belong to Namecheap, Inc. and are used here only to identify the service this plugin connects to; they are not licensed under this repository's license. `assets/icon.png` is Namecheap's official square app icon as the site of Namecheap publishes it, cropped by one pixel column from 153 by 152 to 152 by 152 pixels so that it is square; nothing else was changed. The cover and the screenshots in `screenshots/` and `design/` embed the logo file that namecheap.com itself serves for its own pages (`https://static.nc-img.com/namecheap.svg`) without changing its shapes or colours.
 
 ## Licence
 

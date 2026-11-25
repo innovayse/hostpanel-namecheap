@@ -196,54 +196,32 @@ public sealed partial class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest names an icon inside the package, a hex colour for the fallback block, and the icon file ships and
-    /// is a plain SVG: an <c>svg</c> root, no script, no event handler and no reference outside the document.
+    /// The manifest names an icon inside the package and a hex colour for the fallback block, and the icon file ships
+    /// and is the brand's official app icon: a PNG (the signature is checked) that is square and at least 32 pixels
+    /// wide, so it stays readable at small sizes.
     /// </summary>
     [Fact]
-    public void Manifest_IconIsAPlainSvgInsideThePackage()
+    public void Manifest_IconIsTheOfficialSquarePngInsideThePackage()
     {
         using var manifest = PluginFiles.ParseManifest();
         var icon = manifest.RootElement.GetProperty("icon").GetString();
 
-        icon.Should().Be("assets/icon.svg");
+        icon.Should().Be("assets/icon.png");
         manifest.RootElement.GetProperty("color").GetString().Should().MatchRegex("^#[0-9a-fA-F]{6}$");
 
         var path = PluginFiles.FileOf(icon!);
         File.Exists(path).Should().BeTrue("The icon named by plugin.json must exist in the repository.");
 
-        // XDocument.Load refuses a DTD by default, so an entity cannot pull in anything external.
-        var root = System.Xml.Linq.XDocument.Load(path).Root!;
-        root.Name.LocalName.Should().Be("svg");
-        root.Name.NamespaceName.Should().Be("http://www.w3.org/2000/svg");
+        var bytes = File.ReadAllBytes(path);
+        byte[] signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        bytes.Length.Should().BeGreaterThan(24, "The icon is too short to be a PNG.");
+        bytes[..signature.Length].Should().Equal(signature);
 
-        var forbidden = new[]
-        {
-            "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set",
-        };
-        foreach (var element in root.DescendantsAndSelf())
-        {
-            forbidden.Should().NotContain(element.Name.LocalName);
-
-            foreach (var attribute in element.Attributes())
-            {
-                attribute.Name.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase).Should()
-                    .BeFalse($"Event handler {attribute.Name.LocalName} is not allowed.");
-
-                if (attribute.Name.LocalName.Equals("href", StringComparison.OrdinalIgnoreCase))
-                {
-                    attribute.Value.Should().StartWith("#");
-                }
-
-                var isNamespaceDeclaration = attribute.Name.LocalName == "xmlns"
-                    || attribute.Name.NamespaceName == "http://www.w3.org/2000/xmlns/";
-                if (!isNamespaceDeclaration)
-                {
-                    attribute.Value.ToLowerInvariant().Should().NotContain("javascript:");
-                    attribute.Value.ToLowerInvariant().Should().NotContain("http:");
-                    attribute.Value.ToLowerInvariant().Should().NotContain("https:");
-                    attribute.Value.ToLowerInvariant().Should().NotContain("data:");
-                }
-            }
-        }
+        // The IHDR chunk follows the signature: its width and height are big-endian 32-bit integers at
+        // offsets 16 and 20.
+        var width = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4));
+        var height = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4));
+        height.Should().Be(width);
+        width.Should().BeGreaterThanOrEqualTo(32, "The icon must stay readable at small sizes.");
     }
 }
