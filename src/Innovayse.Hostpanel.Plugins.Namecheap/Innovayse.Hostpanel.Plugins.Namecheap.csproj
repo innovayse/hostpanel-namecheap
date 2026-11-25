@@ -3,7 +3,7 @@
     <RootNamespace>Innovayse.Hostpanel.Plugins.Namecheap</RootNamespace>
     <AssemblyName>Innovayse.Hostpanel.Plugins.Namecheap</AssemblyName>
     <!-- Keep in step with "version" in ../../plugin.json; PluginManifestTests fails when they differ. -->
-    <Version>1.2.1</Version>
+    <Version>1.2.2</Version>
     <Description>Namecheap domain registrar for Hostpanel, as an installable plugin.</Description>
     <IsPackable>false</IsPackable>
   </PropertyGroup>

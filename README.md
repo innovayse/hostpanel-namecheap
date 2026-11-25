@@ -129,7 +129,7 @@ The plugin was written against the response shapes of Namecheap's published API 
 
 ## Host version
 
-`minHostVersion` in `plugin.json` is `0.8.0`. The plugin reads members added in SDK 3.11.0 (`RoleContacts`, `ExtendedAttributes` and `IRegistrarDomainListPlugin`), and the host builds the connection from the `connectionRole` its settings declare, so the host has to be one that knows them. It has to be raised again if the first host version that loads registrar plugins (`IRegistrarOperationsPlugin`) is later. That version does not exist yet: when this was last checked, host 0.7.2, no code of the host outside the SDK refers to `IRegistrarOperationsPlugin`, so the host still uses its own registrar providers and this plugin does nothing on a host today.
+`minHostVersion` in `plugin.json` is `0.10.0`, the first host that ships SDK 3.11.0. The plugin reads members added in SDK 3.11.0 (`RoleContacts`, `ExtendedAttributes` and `IRegistrarDomainListPlugin`), and the host builds the connection from the `connectionRole` its settings declare, so the host has to be one that knows them. It has to be raised again if the first host version that loads registrar plugins (`IRegistrarOperationsPlugin`) is later. That version does not exist yet: when this was last checked, host 0.7.2, no code of the host outside the SDK refers to `IRegistrarOperationsPlugin`, so the host still uses its own registrar providers and this plugin does nothing on a host today.
 
 ## Develop
 
