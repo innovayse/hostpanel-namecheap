@@ -42,7 +42,7 @@ src/Innovayse.Hostpanel.Plugins.<Name>/
 
 ## The package
 
-A package is a folder with exactly these entries: the plugin assembly, `plugin.json`, `CHANGELOG.md` (the marketplace reads the release notes of the version from it), `screenshots/` (the images the marketplace shows), `assets/icon.svg` (the icon `plugin.json` names, a plain SVG with no script, no event handler and no external reference), `LICENSE` and `NOTICE` (the AGPL asks a derivative to keep the notice of the code it continues). `scripts/package.sh <folder>` stages it from a Release build. Never copy the whole build output.
+A package is a folder with exactly these entries: the plugin assembly, `plugin.json`, `CHANGELOG.md` (the marketplace reads the release notes of the version from it), `screenshots/` (the images the marketplace shows), `assets/icon.png` (the icon `plugin.json` names, the brand's official square app icon, a PNG), `LICENSE` and `NOTICE` (the AGPL asks a derivative to keep the notice of the code it continues). `scripts/package.sh <folder>` stages it from a Release build. Never copy the whole build output.
 
 ## Signing
 
