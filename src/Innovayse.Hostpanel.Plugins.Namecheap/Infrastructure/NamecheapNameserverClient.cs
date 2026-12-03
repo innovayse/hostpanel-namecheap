@@ -1,4 +1,4 @@
-using Hostpanel.Sdk.Plugins.Http;
+using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Namecheap.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Configuration;
