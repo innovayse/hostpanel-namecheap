@@ -60,7 +60,8 @@ internal sealed class NamecheapChildNameserverOperations
 
                 return NamecheapOutcomes.ActionResult(
                     await _servers.CreateAsync(connection, domain, hostName, address, ct));
-            });
+            },
+            ct);
     }
 
     /// <summary>Changes the address of a nameserver; a nameserver that has the address already is a success.</summary>
@@ -95,7 +96,8 @@ internal sealed class NamecheapChildNameserverOperations
                     ?? throw new NamecheapUnexpectedReplyException("namecheap.domains.ns.getInfo");
                 return NamecheapOutcomes.ActionResult(
                     await _servers.UpdateAsync(connection, domain, hostName, oldAddress, address, ct));
-            });
+            },
+            ct);
     }
 
     /// <summary>Deletes a nameserver; one that is already gone is a success.</summary>
@@ -122,7 +124,8 @@ internal sealed class NamecheapChildNameserverOperations
                 }
 
                 return NamecheapOutcomes.ActionResult(await _servers.DeleteAsync(connection, domain, hostName, ct));
-            });
+            },
+            ct);
     }
 
     /// <summary>
@@ -133,13 +136,15 @@ internal sealed class NamecheapChildNameserverOperations
     /// <param name="hostName">The name of the nameserver as the caller wrote it.</param>
     /// <param name="addresses">The addresses the caller gave, or <see langword="null"/> when the operation takes none.</param>
     /// <param name="run">The operation, with the account, the domain, the checked name and the checked address.</param>
+    /// <param name="ct">Cancellation token.</param>
     /// <returns>The outcome.</returns>
     private Task<OperationResult<RegistrarRefusalReason>> RunAsync(
         RegistrarConnection connection,
         RegistrarDomain domain,
         string hostName,
         IReadOnlyList<string>? addresses,
-        Func<NamecheapConnection, NamecheapDomainName, string, string, Task<OperationResult<RegistrarRefusalReason>>> run)
+        Func<NamecheapConnection, NamecheapDomainName, string, string, Task<OperationResult<RegistrarRefusalReason>>> run,
+        CancellationToken ct)
     {
         return NamecheapTargets.ActionAsync(
             _api,
@@ -147,6 +152,18 @@ internal sealed class NamecheapChildNameserverOperations
             domain.Name,
             async (credentials, name) =>
             {
+                // A domain the account does not hold is not found, whatever the name asked for.
+                var listed = await _api.FindDomainAsync(credentials, name, ct);
+                if (listed.Failure is { } failure)
+                {
+                    return NamecheapOutcomes.ActionFailure(failure);
+                }
+
+                if (listed.Value is null)
+                {
+                    return OperationResult<RegistrarRefusalReason>.NotFound();
+                }
+
                 var host = hostName.Trim().TrimEnd('.').ToLowerInvariant();
                 // Only a nameserver under the domain is a child nameserver.
                 if (!host.EndsWith("." + name.Full.ToLowerInvariant(), StringComparison.Ordinal))
