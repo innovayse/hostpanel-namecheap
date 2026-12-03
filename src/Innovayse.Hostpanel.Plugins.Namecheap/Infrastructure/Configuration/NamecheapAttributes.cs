@@ -75,4 +75,19 @@ internal static class NamecheapAttributes
 
     /// <summary>The currency of a price.</summary>
     public const string Currency = "Currency";
+
+    /// <summary>Whether the registration of a listed domain has run out.</summary>
+    public const string IsExpired = "IsExpired";
+
+    /// <summary>The premium price of a registration in a check answer.</summary>
+    public const string PremiumRegistrationPrice = "PremiumRegistrationPrice";
+
+    /// <summary>The premium price of a renewal in a check answer.</summary>
+    public const string PremiumRenewalPrice = "PremiumRenewalPrice";
+
+    /// <summary>The attribute or element that carries an address of a child nameserver.</summary>
+    public const string Ip = "IP";
+
+    /// <summary>The attribute of a balance that is free to spend.</summary>
+    public const string AvailableBalance = "AvailableBalance";
 }

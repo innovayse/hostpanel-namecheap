@@ -1,4 +1,3 @@
-using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.Registrar;
@@ -30,6 +29,9 @@ internal sealed class NamecheapApiClient : INamecheapApi
     /// <summary>Decides what a parsed answer means.</summary>
     private readonly NamecheapAnswers _answers;
 
+    /// <summary>Runs the commands that answer a value, a change or a purchase.</summary>
+    private readonly NamecheapCommandRunner _runner;
+
     /// <summary>Initializes a new instance of the <see cref="NamecheapApiClient"/> class.</summary>
     /// <param name="transport">The host's transport.</param>
     /// <param name="logger">Logger for the outcome of each call.</param>
@@ -37,6 +39,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
     {
         _sender = new NamecheapRequestSender(transport);
         _answers = new NamecheapAnswers(logger);
+        _runner = new NamecheapCommandRunner(_sender, _answers);
     }
 
     /// <inheritdoc/>
@@ -52,7 +55,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapDomainName domain,
         CancellationToken ct)
     {
-        return QueryAsync(
+        return _runner.QueryAsync(
             connection,
             NamecheapCommands.Check,
             NamecheapForms.Check(domain),
@@ -170,7 +173,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapDomainName domain,
         CancellationToken ct)
     {
-        return QueryAsync(
+        return _runner.QueryAsync(
             connection,
             NamecheapCommands.GetInfo,
             NamecheapForms.Domain(domain),
@@ -188,7 +191,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapContactSet contacts,
         CancellationToken ct)
     {
-        return PurchaseAsync(
+        return _runner.PurchaseAsync(
             connection,
             NamecheapCommands.Create,
             NamecheapForms.Register(domain, years, whoisPrivacy, nameservers, contacts),
@@ -206,7 +209,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         bool whoisPrivacy,
         CancellationToken ct)
     {
-        return PurchaseAsync(
+        return _runner.PurchaseAsync(
             connection,
             NamecheapCommands.TransferCreate,
             NamecheapForms.Transfer(domain, eppCode, whoisPrivacy),
@@ -223,7 +226,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         int years,
         CancellationToken ct)
     {
-        return PurchaseAsync(
+        return _runner.PurchaseAsync(
             connection,
             NamecheapCommands.Renew,
             NamecheapForms.Renew(domain, years),
@@ -240,7 +243,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         bool locked,
         CancellationToken ct)
     {
-        return ChangeAsync(
+        return _runner.ChangeAsync(
             connection,
             NamecheapCommands.SetRegistrarLock,
             NamecheapForms.RegistrarLock(domain, locked),
@@ -259,7 +262,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
     {
         var command = enabled ? NamecheapCommands.PrivacyEnable : NamecheapCommands.PrivacyDisable;
         var result = enabled ? NamecheapResults.PrivacyEnable : NamecheapResults.PrivacyDisable;
-        return ChangeAsync(
+        return _runner.ChangeAsync(
             connection,
             command,
             NamecheapForms.Privacy(privacyId, enabled, forwardToEmail),
@@ -274,7 +277,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapDomainName domain,
         CancellationToken ct)
     {
-        return QueryAsync(
+        return _runner.QueryAsync(
             connection,
             NamecheapCommands.GetContacts,
             NamecheapForms.Domain(domain),
@@ -289,7 +292,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapContactSet contacts,
         CancellationToken ct)
     {
-        return ChangeAsync(
+        return _runner.ChangeAsync(
             connection,
             NamecheapCommands.SetContacts,
             NamecheapForms.Contact(domain, contacts),
@@ -304,7 +307,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapDomainName domain,
         CancellationToken ct)
     {
-        return QueryAsync(
+        return _runner.QueryAsync(
             connection,
             NamecheapCommands.DnsGetList,
             NamecheapForms.Split(domain),
@@ -319,7 +322,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         IReadOnlyList<string> nameservers,
         CancellationToken ct)
     {
-        return ChangeAsync(
+        return _runner.ChangeAsync(
             connection,
             NamecheapCommands.DnsSetCustom,
             NamecheapForms.Nameservers(domain, nameservers),
@@ -334,7 +337,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapDomainName domain,
         CancellationToken ct)
     {
-        return ChangeAsync(
+        return _runner.ChangeAsync(
             connection,
             NamecheapCommands.DnsSetDefault,
             NamecheapForms.Split(domain),
@@ -349,7 +352,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapDomainName domain,
         CancellationToken ct)
     {
-        return QueryAsync(
+        return _runner.QueryAsync(
             connection,
             NamecheapCommands.DnsGetHosts,
             NamecheapForms.Split(domain),
@@ -364,7 +367,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapDnsZone zone,
         CancellationToken ct)
     {
-        return ChangeAsync(
+        return _runner.ChangeAsync(
             connection,
             NamecheapCommands.DnsSetHosts,
             NamecheapForms.Hosts(domain, zone),
@@ -379,7 +382,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapDomainName domain,
         CancellationToken ct)
     {
-        return QueryAsync(
+        return _runner.QueryAsync(
             connection,
             NamecheapCommands.DnsGetEmailForwarding,
             NamecheapForms.Domain(domain),
@@ -394,7 +397,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         IReadOnlyList<NamecheapEmailForward> forwards,
         CancellationToken ct)
     {
-        return ChangeAsync(
+        return _runner.ChangeAsync(
             connection,
             NamecheapCommands.DnsSetEmailForwarding,
             NamecheapForms.EmailForwards(domain, forwards),
@@ -408,7 +411,7 @@ internal sealed class NamecheapApiClient : INamecheapApi
         NamecheapConnection connection,
         CancellationToken ct)
     {
-        return QueryAsync(
+        return _runner.QueryAsync(
             connection,
             NamecheapCommands.GetPricing,
             NamecheapForms.Pricing(),
@@ -437,93 +440,32 @@ internal sealed class NamecheapApiClient : INamecheapApi
         return NamecheapReply<NamecheapAccountSummary>.Answered(new NamecheapAccountSummary(total));
     }
 
-    /// <summary>Runs a command that answers a value.</summary>
-    /// <typeparam name="T">The value.</typeparam>
-    /// <param name="connection">The account.</param>
-    /// <param name="command">The command name.</param>
-    /// <param name="form">The parameters.</param>
-    /// <param name="read">Reads the value out of the <c>CommandResponse</c> element.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>The reply.</returns>
-    /// <exception cref="HttpRequestException">Namecheap answered an error status.</exception>
-    /// <exception cref="PluginHttpException">The request did not complete or ran past its deadline.</exception>
-    /// <exception cref="NamecheapUnexpectedReplyException">
-    /// The answer is not Namecheap's, or its error number is not a listed refusal.
-    /// </exception>
-    private async Task<NamecheapReply<T>> QueryAsync<T>(
+    /// <inheritdoc/>
+    public Task<NamecheapReply<NamecheapPurchase>> ReactivateDomainAsync(
         NamecheapConnection connection,
-        string command,
-        Dictionary<string, string> form,
-        Func<XElement?, T?> read,
+        NamecheapDomainName domain,
         CancellationToken ct)
-        where T : class
     {
-        var response = await _sender.SendAsync(connection, command, form, ct);
-        return _answers.RefusalOf(response, command) is { } failure
-            ? NamecheapReply<T>.Refused(failure)
-            : NamecheapReply<T>.Answered(read(response.CommandResponse));
+        return _runner.PurchaseAsync(
+            connection,
+            NamecheapCommands.Reactivate,
+            NamecheapForms.Reactivate(domain),
+            NamecheapResults.Reactivate,
+            NamecheapResults.Success,
+            _ => null,
+            ct);
     }
 
-    /// <summary>
-    /// Runs a command that changes something and answers nothing else; the change counts only when Namecheap confirms
-    /// it.
-    /// </summary>
-    /// <param name="connection">The account.</param>
-    /// <param name="command">The command name.</param>
-    /// <param name="form">The parameters.</param>
-    /// <param name="resultName">The result element.</param>
-    /// <param name="confirmAttribute">The attribute that says the change was made.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted, or the refusal.</returns>
-    /// <exception cref="NamecheapUnexpectedReplyException">
-    /// The answer says <c>OK</c> but does not confirm the change.
-    /// </exception>
-    private async Task<NamecheapReply> ChangeAsync(
+    /// <inheritdoc/>
+    public Task<NamecheapReply<NamecheapBalance>> GetBalanceAsync(
         NamecheapConnection connection,
-        string command,
-        Dictionary<string, string> form,
-        string resultName,
-        string confirmAttribute,
         CancellationToken ct)
     {
-        var response = await _sender.SendAsync(connection, command, form, ct);
-        if (_answers.RefusalOf(response, command) is { } failure)
-        {
-            return NamecheapReply.Refused(failure);
-        }
-
-        NamecheapAnswers.Confirmed(response, resultName, confirmAttribute, command);
-        return NamecheapReply.Accepted;
-    }
-
-    /// <summary>Runs a command that buys something; the purchase counts only when Namecheap confirms it.</summary>
-    /// <param name="connection">The account.</param>
-    /// <param name="command">The command name.</param>
-    /// <param name="form">The parameters.</param>
-    /// <param name="resultName">The result element.</param>
-    /// <param name="confirmAttribute">The attribute that says the purchase was made.</param>
-    /// <param name="readExpiry">Reads the expiry out of the confirmed result element.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>The confirmed purchase, or the refusal. A refusal means nothing was bought.</returns>
-    /// <exception cref="NamecheapUnexpectedReplyException">
-    /// The answer says <c>OK</c> but does not confirm the purchase: whether money was spent is not known.
-    /// </exception>
-    private async Task<NamecheapReply<NamecheapPurchase>> PurchaseAsync(
-        NamecheapConnection connection,
-        string command,
-        Dictionary<string, string> form,
-        string resultName,
-        string confirmAttribute,
-        Func<XElement, DateTimeOffset?> readExpiry,
-        CancellationToken ct)
-    {
-        var response = await _sender.SendAsync(connection, command, form, ct);
-        if (_answers.RefusalOf(response, command) is { } failure)
-        {
-            return NamecheapReply<NamecheapPurchase>.Refused(failure);
-        }
-
-        var result = NamecheapAnswers.Confirmed(response, resultName, confirmAttribute, command);
-        return NamecheapReply<NamecheapPurchase>.Answered(new NamecheapPurchase(readExpiry(result)));
+        return _runner.QueryAsync(
+            connection,
+            NamecheapCommands.GetBalances,
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            response => NamecheapBalanceReader.Read(response, NamecheapCommands.GetBalances),
+            ct);
     }
 }

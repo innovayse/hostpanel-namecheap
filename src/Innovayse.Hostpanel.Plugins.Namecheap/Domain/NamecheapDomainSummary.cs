@@ -7,4 +7,12 @@ namespace Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 /// </param>
 /// <param name="IsLocked">Whether the registrar lock is on.</param>
 /// <param name="IsOurDns">Whether the domain uses Namecheap's own nameservers.</param>
-public sealed record NamecheapDomainSummary(string Name, DateTimeOffset? ExpiresAt, bool IsLocked, bool IsOurDns);
+/// <param name="IsExpired">
+/// Whether the registration has run out and the domain is in its grace or redemption period, which a restore recovers.
+/// </param>
+public sealed record NamecheapDomainSummary(
+    string Name,
+    DateTimeOffset? ExpiresAt,
+    bool IsLocked,
+    bool IsOurDns,
+    bool IsExpired = false);

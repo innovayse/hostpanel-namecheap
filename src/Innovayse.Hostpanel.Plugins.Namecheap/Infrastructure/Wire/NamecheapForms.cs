@@ -283,4 +283,55 @@ internal static class NamecheapForms
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Not a kind of transfer list."),
         };
     }
+
+    /// <summary>Spells the parameters of the command that recovers an expired domain.</summary>
+    /// <param name="domain">The domain.</param>
+    /// <returns>The parameters.</returns>
+    public static Dictionary<string, string> Reactivate(NamecheapDomainName domain)
+    {
+        return Domain(domain);
+    }
+
+    /// <summary>Spells the parameters of the commands that read or delete a child nameserver.</summary>
+    /// <param name="domain">The domain the nameserver lives under.</param>
+    /// <param name="hostName">The full name of the nameserver.</param>
+    /// <returns>The parameters.</returns>
+    public static Dictionary<string, string> ChildNameserver(NamecheapDomainName domain, string hostName)
+    {
+        var form = Split(domain);
+        form[NamecheapFields.Nameserver] = hostName;
+        return form;
+    }
+
+    /// <summary>Spells the parameters of the command that creates a child nameserver.</summary>
+    /// <param name="domain">The domain the nameserver lives under.</param>
+    /// <param name="hostName">The full name of the nameserver.</param>
+    /// <param name="address">The address of the nameserver.</param>
+    /// <returns>The parameters.</returns>
+    public static Dictionary<string, string> ChildNameserverCreate(
+        NamecheapDomainName domain,
+        string hostName,
+        string address)
+    {
+        var form = ChildNameserver(domain, hostName);
+        form[NamecheapFields.Ip] = address;
+        return form;
+    }
+
+    /// <summary>Spells the parameters of the command that changes the address of a child nameserver.</summary>
+    /// <param name="domain">The domain the nameserver lives under.</param>
+    /// <param name="hostName">The full name of the nameserver.</param>
+    /// <param name="oldAddress">The address the nameserver has now.</param>
+    /// <param name="address">The address it should have.</param>
+    /// <returns>The parameters.</returns>
+    public static Dictionary<string, string> ChildNameserverUpdate(
+        NamecheapDomainName domain,
+        string hostName,
+        string oldAddress,
+        string address)
+    {
+        var form = ChildNameserverCreate(domain, hostName, address);
+        form[NamecheapFields.OldIp] = oldAddress;
+        return form;
+    }
 }

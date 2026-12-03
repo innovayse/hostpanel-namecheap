@@ -172,4 +172,13 @@ internal static class NamecheapFields
     /// The prefix of the billing contact fields; Namecheap calls the billing contact the auxiliary one.
     /// </summary>
     public const string BillingRole = "AuxBilling";
+
+    /// <summary>The field that names a child nameserver.</summary>
+    public const string Nameserver = "Nameserver";
+
+    /// <summary>The field that carries the address of a child nameserver.</summary>
+    public const string Ip = "IP";
+
+    /// <summary>The field that carries the address a child nameserver had before a change.</summary>
+    public const string OldIp = "OldIP";
 }

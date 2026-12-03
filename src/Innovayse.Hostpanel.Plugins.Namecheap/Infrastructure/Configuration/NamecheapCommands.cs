@@ -62,4 +62,22 @@ internal static class NamecheapCommands
 
     /// <summary>Reads the price list.</summary>
     public const string GetPricing = "namecheap.users.getPricing";
+
+    /// <summary>The command that recovers an expired domain from its redemption period.</summary>
+    public const string Reactivate = "namecheap.domains.reactivate";
+
+    /// <summary>The command that reads the balances of the account.</summary>
+    public const string GetBalances = "namecheap.users.getBalances";
+
+    /// <summary>The command that creates a child nameserver.</summary>
+    public const string NsCreate = "namecheap.domains.ns.create";
+
+    /// <summary>The command that deletes a child nameserver.</summary>
+    public const string NsDelete = "namecheap.domains.ns.delete";
+
+    /// <summary>The command that reads a child nameserver.</summary>
+    public const string NsGetInfo = "namecheap.domains.ns.getInfo";
+
+    /// <summary>The command that changes the address of a child nameserver.</summary>
+    public const string NsUpdate = "namecheap.domains.ns.update";
 }

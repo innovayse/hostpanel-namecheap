@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Xml.Linq;
+using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain.Enums;
@@ -51,13 +53,20 @@ internal static class NamecheapDomainReader
     /// <summary>The id Namecheap gives a domain that has no privacy subscription.</summary>
     private const string NoSubscriptionId = "0";
 
+    /// <summary>
+    /// The currency of the premium prices of a check answer: Namecheap quotes them in US dollars whatever the currency
+    /// of the account (verify against the vendor docs).
+    /// </summary>
+    private const string PremiumCurrency = "USD";
+
     /// <summary>Reads the answer to an availability check.</summary>
     /// <param name="response">The <c>CommandResponse</c> element.</param>
     /// <param name="domainName">The name that was asked about.</param>
     /// <param name="command">The command, for the exception.</param>
     /// <returns>
-    /// Available only when Namecheap says so, the name is not premium (a premium name needs its price in the order) and
-    /// the check reported no error.
+    /// Available when Namecheap says so and the check reported no error. A premium name is available with the reason
+    /// <see cref="RegistrarAvailabilityReason.Premium"/> and its price, or not available when no price came with it. A
+    /// name that cannot be offered carries the reason the entry gives.
     /// </returns>
     /// <exception cref="NamecheapUnexpectedReplyException">
     /// The answer holds no result for the name, or the result does not say whether it is available.
@@ -76,9 +85,50 @@ internal static class NamecheapDomainReader
             ?? throw new NamecheapUnexpectedReplyException(command);
         var errorNumber = result.Attr(NamecheapAttributes.ErrorNo);
         var failed = !string.IsNullOrEmpty(errorNumber) && NamecheapXml.ToInt(errorNumber) != 0;
-        var premium = NamecheapXml.IsTrue(result.Attr(NamecheapAttributes.IsPremiumName));
+        if (failed)
+        {
+            // An error number on the entry is the registrar's reason the name cannot be offered.
+            var reason = NamecheapFailures.Classify(errorNumber!) == NamecheapFailure.TldNotSupported
+                ? RegistrarAvailabilityReason.TldNotSupported
+                : RegistrarAvailabilityReason.Other;
+            return new RegistrarAvailability(false) { Reason = reason };
+        }
 
-        return new RegistrarAvailability(NamecheapXml.IsTrue(available) && !premium && !failed);
+        if (!NamecheapXml.IsTrue(available))
+        {
+            return new RegistrarAvailability(false) { Reason = RegistrarAvailabilityReason.Registered };
+        }
+
+        if (!NamecheapXml.IsTrue(result.Attr(NamecheapAttributes.IsPremiumName)))
+        {
+            return new RegistrarAvailability(true);
+        }
+
+        // A premium name is offered only with the price the registrar quotes; without it nothing can be ordered.
+        var register = ReadPrice(result.Attr(NamecheapAttributes.PremiumRegistrationPrice));
+        if (register is null)
+        {
+            return new RegistrarAvailability(false) { Reason = RegistrarAvailabilityReason.Other };
+        }
+
+        return new RegistrarAvailability(true)
+        {
+            Reason = RegistrarAvailabilityReason.Premium,
+            PremiumPrice = new RegistrarPremiumPrice(
+                PremiumCurrency,
+                register.Value,
+                ReadPrice(result.Attr(NamecheapAttributes.PremiumRenewalPrice))),
+        };
+    }
+
+    /// <summary>Reads a price that Namecheap prints as plain decimal text.</summary>
+    /// <param name="text">The attribute text, or <see langword="null"/>.</param>
+    /// <returns>The price, or <see langword="null"/> when it is missing, unreadable or not above zero.</returns>
+    private static decimal? ReadPrice(string? text)
+    {
+        return decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var price) && price > 0
+            ? price
+            : null;
     }
 
     /// <summary>Reads a page of the domain list.</summary>
@@ -94,7 +144,8 @@ internal static class NamecheapDomainReader
                 entry.Attr(NamecheapAttributes.Name) ?? string.Empty,
                 NamecheapDates.Parse(entry.Attr(NamecheapAttributes.Expires)),
                 NamecheapXml.IsTrue(entry.Attr(NamecheapAttributes.IsLocked)),
-                NamecheapXml.IsTrue(entry.Attr(NamecheapAttributes.IsOurDns))))
+                NamecheapXml.IsTrue(entry.Attr(NamecheapAttributes.IsOurDns)),
+                NamecheapXml.IsTrue(entry.Attr(NamecheapAttributes.IsExpired))))
             .Where(summary => summary.Name.Length > 0)
             .ToList();
 

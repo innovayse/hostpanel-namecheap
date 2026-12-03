@@ -53,4 +53,22 @@ internal static class NamecheapResults
 
     /// <summary>The result element of an e-mail forwarding change.</summary>
     public const string Forwarding = "DomainEmailForwardingResult";
+
+    /// <summary>The element that answers a reactivation.</summary>
+    public const string Reactivate = "DomainReactivateResult";
+
+    /// <summary>The element that answers the creation of a child nameserver.</summary>
+    public const string NsCreate = "DomainNSCreateResult";
+
+    /// <summary>The element that answers the deletion of a child nameserver.</summary>
+    public const string NsDelete = "DomainNSDeleteResult";
+
+    /// <summary>The element that answers the change of a child nameserver.</summary>
+    public const string NsUpdate = "DomainNSUpdateResult";
+
+    /// <summary>The element that answers the read of a child nameserver.</summary>
+    public const string NsInfo = "DomainNSInfoResult";
+
+    /// <summary>The element that answers the read of the balances.</summary>
+    public const string Balances = "UserGetBalancesResult";
 }
