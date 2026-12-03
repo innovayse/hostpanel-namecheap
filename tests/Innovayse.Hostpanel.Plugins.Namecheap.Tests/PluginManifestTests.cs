@@ -102,6 +102,9 @@ public sealed partial class PluginManifestTests
             [PluginCapabilities.RegistrarDnsManagement] = typeof(IRegistrarDnsManagementPlugin),
             [PluginCapabilities.RegistrarWhois] = typeof(IRegistrarWhoisPlugin),
             [PluginCapabilities.RegistrarDomainList] = typeof(IRegistrarDomainListPlugin),
+            [PluginCapabilities.RegistrarChildNameservers] = typeof(IRegistrarChildNameserversPlugin),
+            [PluginCapabilities.RegistrarRestore] = typeof(IRegistrarRestorePlugin),
+            [PluginCapabilities.RegistrarBalance] = typeof(IRegistrarBalancePlugin),
         };
 
         ReadManifest().Capabilities.Should().BeEquivalentTo(expected.Keys);

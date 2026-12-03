@@ -282,4 +282,26 @@ public interface INamecheapApi
     Task<NamecheapReply<NamecheapAccountSummary>> GetAccountSummaryAsync(
         NamecheapConnection connection,
         CancellationToken ct);
+
+    /// <summary>
+    /// Recovers an expired domain from its grace or redemption period, which Namecheap charges for. The purchase counts
+    /// only when Namecheap confirms it.
+    /// </summary>
+    /// <param name="connection">The account.</param>
+    /// <param name="domain">The domain.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The confirmed purchase, or the refusal. A refusal means nothing was bought.</returns>
+    /// <exception cref="Domain.NamecheapUnexpectedReplyException">
+    /// The answer says <c>OK</c> but does not confirm the recovery: whether money was spent is not known.
+    /// </exception>
+    Task<NamecheapReply<NamecheapPurchase>> ReactivateDomainAsync(
+        NamecheapConnection connection,
+        NamecheapDomainName domain,
+        CancellationToken ct);
+
+    /// <summary>Reads the funds of the account that an order can spend.</summary>
+    /// <param name="connection">The account.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The balance, or the refusal.</returns>
+    Task<NamecheapReply<NamecheapBalance>> GetBalanceAsync(NamecheapConnection connection, CancellationToken ct);
 }

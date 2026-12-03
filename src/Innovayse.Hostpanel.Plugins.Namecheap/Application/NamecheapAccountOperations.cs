@@ -53,6 +53,31 @@ internal sealed class NamecheapAccountOperations
             : ValueResult<IReadOnlyList<RegistrarTldPricing>, RegistrarRefusalReason>.Done(reply.Require());
     }
 
+    /// <summary>Reads the funds of the account that an order can spend.</summary>
+    /// <param name="context">The account.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The balance, or the refusal.</returns>
+    public async Task<ValueResult<RegistrarBalance, RegistrarRefusalReason>> GetBalanceAsync(
+        RegistrarBalanceContext context,
+        CancellationToken ct)
+    {
+        var connection = _api.Resolve(context.Connection);
+        if (connection is null)
+        {
+            return NamecheapOutcomes.ValueNoAccess<RegistrarBalance>();
+        }
+
+        var reply = await _api.GetBalanceAsync(connection, ct);
+        if (reply.Failure is { } failure)
+        {
+            return NamecheapOutcomes.ValueFailure<RegistrarBalance>(failure);
+        }
+
+        var balance = reply.Require();
+        return ValueResult<RegistrarBalance, RegistrarRefusalReason>.Done(
+            new RegistrarBalance(balance.Currency, balance.Available));
+    }
+
     /// <summary>
     /// Reads the record of a domain the account holds. Namecheap's API has no lookup for other names, so a name the
     /// account does not hold is answered as not found.

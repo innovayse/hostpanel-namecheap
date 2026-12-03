@@ -6,6 +6,22 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0]
+
+### Added
+
+- Restore of an expired domain (`IRegistrarRestorePlugin`, capability `registrarRestore`): `namecheap.domains.reactivate`, answered as already applied for a domain the account lists as active.
+- Account balance (`IRegistrarBalancePlugin`, capability `registrarBalance`): `namecheap.users.getBalances`.
+- Child nameservers (`IRegistrarChildNameserversPlugin`, capability `registrarChildNameservers`): `namecheap.domains.ns.create`, `update`, `delete` and `getInfo`, each idempotent. A name outside the domain and a list of other than one address are refused as an invalid nameserver.
+- The availability answer carries a reason (`Registered`, `TldNotSupported`, `Premium`, `Other`), and a premium name is available with the registration and renewal prices Namecheap quotes.
+
+### Changed
+
+- Built on `Hostpanel.Sdk` 3.19.0, pinned as `[3.19.0]`. `minHostVersion` is `0.12.0`.
+- A premium name is refused as unavailable when ordered, because the SDK has no premium acknowledgement on an order.
+- The command shapes shared by the clients (a value, a change, a purchase) moved from `NamecheapApiClient` to `NamecheapCommandRunner`.
+- README: the stale host paragraph is gone, the items that are not implemented are listed with their reason, and the new shapes are listed among the assumptions to verify.
+
 ## [1.2.2]
 
 ### Fixed

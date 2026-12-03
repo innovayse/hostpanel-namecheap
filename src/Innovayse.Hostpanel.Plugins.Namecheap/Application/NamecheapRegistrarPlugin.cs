@@ -27,7 +27,10 @@ public sealed class NamecheapRegistrarPlugin :
     IRegistrarEmailForwardingPlugin,
     IRegistrarDnsManagementPlugin,
     IRegistrarWhoisPlugin,
-    IRegistrarDomainListPlugin
+    IRegistrarDomainListPlugin,
+    IRegistrarChildNameserversPlugin,
+    IRegistrarRestorePlugin,
+    IRegistrarBalancePlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "namecheap";
@@ -50,6 +53,9 @@ public sealed class NamecheapRegistrarPlugin :
     /// <summary>The list of the domains the account holds.</summary>
     private readonly NamecheapDomainListOperations _domainList;
 
+    /// <summary>The child nameservers of a domain.</summary>
+    private readonly NamecheapChildNameserverOperations _childNameservers;
+
     /// <summary>Initializes the plugin; the host builds it from its configuration and its transport.</summary>
     /// <param name="configuration">Composed configuration carrying the plugin settings.</param>
     /// <param name="logger">Structured logger, also used by the API client.</param>
@@ -67,6 +73,7 @@ public sealed class NamecheapRegistrarPlugin :
         _forwarding = new NamecheapEmailForwardingOperations(api);
         _account = new NamecheapAccountOperations(api, logger);
         _domainList = new NamecheapDomainListOperations(api);
+        _childNameservers = new NamecheapChildNameserverOperations(api, new NamecheapNameserverClient(transport, logger));
     }
 
     /// <inheritdoc/>
@@ -292,5 +299,45 @@ public sealed class NamecheapRegistrarPlugin :
         CancellationToken ct)
     {
         return _domainList.ListDomainsAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<OperationResult<RegistrarRefusalReason>> CreateChildNameserverAsync(
+        RegistrarChildNameserverContext context,
+        CancellationToken ct)
+    {
+        return _childNameservers.CreateAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<OperationResult<RegistrarRefusalReason>> UpdateChildNameserverAsync(
+        RegistrarChildNameserverContext context,
+        CancellationToken ct)
+    {
+        return _childNameservers.UpdateAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<OperationResult<RegistrarRefusalReason>> DeleteChildNameserverAsync(
+        RegistrarChildNameserverRemovalContext context,
+        CancellationToken ct)
+    {
+        return _childNameservers.DeleteAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<RegistrarOrder, RegistrarRefusalReason>> RestoreDomainAsync(
+        RegistrarDomainContext context,
+        CancellationToken ct)
+    {
+        return _orders.RestoreDomainAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<RegistrarBalance, RegistrarRefusalReason>> GetBalanceAsync(
+        RegistrarBalanceContext context,
+        CancellationToken ct)
+    {
+        return _account.GetBalanceAsync(context, ct);
     }
 }

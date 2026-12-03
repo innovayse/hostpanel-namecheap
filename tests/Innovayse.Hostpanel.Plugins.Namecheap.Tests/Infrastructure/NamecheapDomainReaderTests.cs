@@ -1,4 +1,6 @@
 using System.Xml.Linq;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain;
 using Innovayse.Hostpanel.Plugins.Namecheap.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Namecheap.Infrastructure.Xml;
@@ -42,6 +44,44 @@ public sealed class NamecheapDomainReaderTests
     public void ReadAvailability_ReadsTheVerdict(string attributes, bool expected)
     {
         NamecheapDomainReader.ReadAvailability(Check(attributes), Name, Command).IsAvailable.Should().Be(expected);
+    }
+
+    /// <summary>A premium name with its price is available with the reason Premium and the quoted prices.</summary>
+    [Fact]
+    public void ReadAvailability_OfAPremiumNameWithAPrice_CarriesThePrice()
+    {
+        var result = NamecheapDomainReader.ReadAvailability(
+            Check("""Available="true" IsPremiumName="true" PremiumRegistrationPrice="2500.0000" PremiumRenewalPrice="2400.00" """),
+            Name,
+            Command);
+
+        result.IsAvailable.Should().BeTrue();
+        result.Reason.Should().Be(RegistrarAvailabilityReason.Premium);
+        result.PremiumPrice.Should().Be(new RegistrarPremiumPrice("USD", 2500m, 2400m));
+    }
+
+    /// <summary>The reason a name cannot be offered is read from the entry.</summary>
+    /// <param name="attributes">The attributes of the result.</param>
+    /// <param name="expected">The expected reason.</param>
+    [Theory]
+    [InlineData("""Available="false" """, RegistrarAvailabilityReason.Registered)]
+    [InlineData("""Available="false" ErrorNo="2030280" """, RegistrarAvailabilityReason.TldNotSupported)]
+    [InlineData("""Available="false" ErrorNo="2030166" """, RegistrarAvailabilityReason.Other)]
+    [InlineData("""Available="true" IsPremiumName="true" """, RegistrarAvailabilityReason.Other)]
+    public void ReadAvailability_GivesTheReason(string attributes, RegistrarAvailabilityReason expected)
+    {
+        NamecheapDomainReader.ReadAvailability(Check(attributes), Name, Command).Reason.Should().Be(expected);
+    }
+
+    /// <summary>The expired flag of a listed domain is read.</summary>
+    [Fact]
+    public void ReadList_ReadsTheExpiredFlag()
+    {
+        var response = Response(
+            """<DomainGetListResult><Domain Name="a.com" IsExpired="true" /><Domain Name="b.com" IsExpired="false" /></DomainGetListResult>""");
+
+        NamecheapDomainReader.ReadList(response, Command).Items.Select(entry => entry.IsExpired)
+            .Should().Equal(true, false);
     }
 
     /// <summary>An answer with no result for the name, or a result that does not say, is not read as unavailable.</summary>

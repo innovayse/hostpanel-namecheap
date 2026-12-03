@@ -306,8 +306,83 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
             "namecheap.whoisguard.enable" => Privacy(form, enable: true),
             "namecheap.whoisguard.disable" => Privacy(form, enable: false),
             "namecheap.users.getpricing" => Ok(command, DefaultPricing),
+            "namecheap.users.getbalances" => Ok(
+                command,
+                "<UserGetBalancesResult Currency=\"USD\" AvailableBalance=\"1,234.50\" AccountBalance=\"1,234.50\" />"),
+            "namecheap.domains.reactivate" => domain is null ? Error(NotFoundNumber) : Reactivate(domain),
+            "namecheap.domains.ns.getinfo" => domain is null ? Error(NotFoundNumber) : NameserverInfo(domain, form),
+            "namecheap.domains.ns.create" => domain is null ? Error(NotFoundNumber) : NameserverCreate(domain, form),
+            "namecheap.domains.ns.update" => domain is null ? Error(NotFoundNumber) : NameserverUpdate(domain, form),
+            "namecheap.domains.ns.delete" => domain is null ? Error(NotFoundNumber) : NameserverDelete(domain, form),
             _ => throw new NotSupportedException($"The fake account does not answer the command '{command}'."),
         };
+    }
+
+    /// <summary>Recovers an expired domain.</summary>
+    /// <param name="domain">The domain.</param>
+    /// <returns>The answer.</returns>
+    private string Reactivate(FakeDomain domain)
+    {
+        domain.IsExpired = false;
+        domain.Expires = domain.Expires.AddYears(1);
+        return Ok(
+            "namecheap.domains.reactivate",
+            $"<DomainReactivateResult Domain=\"{Esc(domain.Name)}\" IsSuccess=\"true\" />");
+    }
+
+    /// <summary>Answers the read of a child nameserver, or the not found error.</summary>
+    /// <param name="domain">The domain.</param>
+    /// <param name="form">The request.</param>
+    /// <returns>The answer.</returns>
+    private string NameserverInfo(FakeDomain domain, IReadOnlyDictionary<string, string> form)
+    {
+        var host = form.GetValueOrDefault("Nameserver") ?? string.Empty;
+        return domain.ChildNameservers.TryGetValue(host, out var address)
+            ? Ok(
+                "namecheap.domains.ns.getInfo",
+                $"<DomainNSInfoResult Domain=\"{Esc(domain.Name)}\" Nameserver=\"{Esc(host)}\" IP=\"{Esc(address)}\" />")
+            : Error(NotFoundNumber);
+    }
+
+    /// <summary>Creates a child nameserver.</summary>
+    /// <param name="domain">The domain.</param>
+    /// <param name="form">The request.</param>
+    /// <returns>The answer.</returns>
+    private string NameserverCreate(FakeDomain domain, IReadOnlyDictionary<string, string> form)
+    {
+        domain.ChildNameservers[form["Nameserver"]] = form["IP"];
+        return Ok(
+            "namecheap.domains.ns.create",
+            $"<DomainNSCreateResult Domain=\"{Esc(domain.Name)}\" IsSuccess=\"true\" />");
+    }
+
+    /// <summary>Changes a child nameserver, which must hold the old address.</summary>
+    /// <param name="domain">The domain.</param>
+    /// <param name="form">The request.</param>
+    /// <returns>The answer.</returns>
+    private string NameserverUpdate(FakeDomain domain, IReadOnlyDictionary<string, string> form)
+    {
+        if (!domain.ChildNameservers.TryGetValue(form["Nameserver"], out var held) || held != form["OldIP"])
+        {
+            return Error(NotFoundNumber);
+        }
+
+        domain.ChildNameservers[form["Nameserver"]] = form["IP"];
+        return Ok(
+            "namecheap.domains.ns.update",
+            $"<DomainNSUpdateResult Domain=\"{Esc(domain.Name)}\" IsSuccess=\"true\" />");
+    }
+
+    /// <summary>Deletes a child nameserver.</summary>
+    /// <param name="domain">The domain.</param>
+    /// <param name="form">The request.</param>
+    /// <returns>The answer.</returns>
+    private string NameserverDelete(FakeDomain domain, IReadOnlyDictionary<string, string> form)
+    {
+        domain.ChildNameservers.Remove(form["Nameserver"]);
+        return Ok(
+            "namecheap.domains.ns.delete",
+            $"<DomainNSDeleteResult Domain=\"{Esc(domain.Name)}\" IsSuccess=\"true\" />");
     }
 
     /// <summary>Answers an availability check.</summary>
@@ -320,7 +395,9 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
         return Ok(
             "namecheap.domains.check",
             $"<DomainCheckResult Domain=\"{Esc(name)}\" Available=\"{(available ? "true" : "false")}\" ErrorNo=\"0\" "
-                + $"IsPremiumName=\"{(premium ? "true" : "false")}\" />");
+                + $"IsPremiumName=\"{(premium ? "true" : "false")}\" "
+                + (premium ? "PremiumRegistrationPrice=\"2500.0000\" PremiumRenewalPrice=\"2400.0000\" " : string.Empty)
+                + "/>");
     }
 
     /// <summary>Answers a page of the domain list.</summary>
@@ -338,7 +415,8 @@ public sealed class FakeNamecheapServer : HttpMessageHandler
         var entries = matching.Skip((page - 1) * size).Take(size).Select(domain =>
             $"<Domain ID=\"{domain.Id}\" Name=\"{Esc(domain.Name)}\" Expires=\"{Format(domain.Expires)}\" "
                 + $"IsLocked=\"{(domain.Locked ? "true" : "false")}\" "
-                + $"IsOurDNS=\"{(domain.OurDns ? "true" : "false")}\" />");
+                + $"IsOurDNS=\"{(domain.OurDns ? "true" : "false")}\" "
+                + $"IsExpired=\"{(domain.IsExpired ? "true" : "false")}\" />");
         return Ok(
             "namecheap.domains.getList",
             $"<DomainGetListResult>{string.Concat(entries)}</DomainGetListResult><Paging>"

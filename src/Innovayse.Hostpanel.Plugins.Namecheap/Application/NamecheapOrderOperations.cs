@@ -99,6 +99,20 @@ internal sealed class NamecheapOrderOperations
                         new RegistrarOrder(domain.Full, existing.ExpiresAt, false));
                 }
 
+                // The SDK carries no acknowledgement of a premium price on a registration, so a premium name is never
+                // ordered: Namecheap would refuse the order without its premium parameters anyway.
+                var offer = await _api.CheckAvailabilityAsync(connection, domain, ct);
+                if (offer.Failure is { } offerFailure)
+                {
+                    return NamecheapOutcomes.ValueFailure<RegistrarOrder>(offerFailure);
+                }
+
+                if (offer.Require().Reason == RegistrarAvailabilityReason.Premium)
+                {
+                    _logger.LogWarning("The name is a premium name and cannot be ordered without its price agreed.");
+                    return NamecheapOutcomes.ValueRefused<RegistrarOrder>(RegistrarRefusalReason.DomainUnavailable);
+                }
+
                 var created = await _api.RegisterDomainAsync(
                     connection,
                     domain,
@@ -310,6 +324,47 @@ internal sealed class NamecheapOrderOperations
                 return cancelled.Value is not null
                     ? NamecheapOutcomes.ValueRefused<RegistrarOrder>(RegistrarRefusalReason.TransferNotAllowed)
                     : ValueResult<RegistrarOrder, RegistrarRefusalReason>.NotFound();
+            });
+    }
+
+    /// <summary>
+    /// Recovers an expired domain from its grace or redemption period. A domain the account lists as active is the
+    /// earlier attempt and is not charged again.
+    /// </summary>
+    /// <param name="context">The account and the domain.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The order, already applied, refused or not found.</returns>
+    public Task<ValueResult<RegistrarOrder, RegistrarRefusalReason>> RestoreDomainAsync(
+        RegistrarDomainContext context,
+        CancellationToken ct)
+    {
+        return NamecheapTargets.ValueAsync<RegistrarOrder>(
+            _api,
+            context.Connection,
+            context.Domain.Name,
+            async (connection, domain) =>
+            {
+                var reference = NamecheapTargets.ReferenceOf(context.Domain, domain);
+                var held = await _api.FindDomainAsync(connection, domain, ct);
+                if (held.Failure is { } lookupFailure)
+                {
+                    return NamecheapOutcomes.ValueFailure<RegistrarOrder>(lookupFailure);
+                }
+
+                if (held.Value is { IsExpired: false } active)
+                {
+                    return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(
+                        new RegistrarOrder(reference, active.ExpiresAt, false));
+                }
+
+                var restored = await _api.ReactivateDomainAsync(connection, domain, ct);
+                if (restored.Failure is { } failure)
+                {
+                    return NamecheapOutcomes.ValueFailure<RegistrarOrder>(failure);
+                }
+
+                return ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(
+                    new RegistrarOrder(reference, await ReadExpiryAsync(connection, domain, ct), false));
             });
     }
 

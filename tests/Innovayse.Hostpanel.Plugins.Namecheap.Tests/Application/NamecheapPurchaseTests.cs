@@ -286,10 +286,10 @@ public sealed class NamecheapPurchaseTests
         await act.Should().ThrowAsync<NamecheapUnexpectedReplyException>();
     }
 
-    /// <summary>A premium name is reported as not available, because an order for it needs its price.</summary>
+    /// <summary>A premium name is available with the reason Premium and the price Namecheap quotes.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
-    public async Task Availability_OfAPremiumName_IsNotAvailable()
+    public async Task Availability_OfAPremiumName_CarriesItsPrice()
     {
         var harness = new NamecheapHarness();
         harness.Server.PremiumNames.Add("premium.com");
@@ -299,7 +299,36 @@ public sealed class NamecheapPurchaseTests
             CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
-        result.Value!.IsAvailable.Should().BeFalse();
+        result.Value!.IsAvailable.Should().BeTrue();
+        result.Value.Reason.Should().Be(RegistrarAvailabilityReason.Premium);
+        result.Value.PremiumPrice.Should().Be(new RegistrarPremiumPrice("USD", 2500m, 2400m));
+    }
+
+    /// <summary>
+    /// A premium name is never ordered, because the host cannot acknowledge its price: the order is refused and nothing
+    /// is sent to buy it.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Register_OfAPremiumName_IsRefusedAndNothingIsBought()
+    {
+        var harness = new NamecheapHarness();
+        harness.Server.PremiumNames.Add("premium.com");
+
+        var result = await harness.Plugin.RegisterAsync(
+            new RegistrarRegisterContext(
+                NamecheapSamples.Connection(),
+                "premium.com",
+                1,
+                false,
+                false,
+                [],
+                NamecheapSamples.Contact()),
+            CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(RegistrarRefusalReason.DomainUnavailable);
+        harness.Server.CountOf("namecheap.domains.create").Should().Be(0);
     }
 
     /// <summary>A free name is available, a held name and a name taken elsewhere are not.</summary>

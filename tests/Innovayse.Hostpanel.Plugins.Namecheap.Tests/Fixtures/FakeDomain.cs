@@ -53,4 +53,10 @@ public sealed class FakeDomain
 
     /// <summary>Gets the e-mail forwarding rules.</summary>
     public List<NamecheapEmailForward> Forwards { get; } = [];
+
+    /// <summary>Gets or sets whether the registration has run out and the domain waits in its redemption period.</summary>
+    public bool IsExpired { get; set; }
+
+    /// <summary>Gets the child nameservers of the domain, by name, each with its one address.</summary>
+    public Dictionary<string, string> ChildNameservers { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
